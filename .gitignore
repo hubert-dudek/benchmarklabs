@@ -1,0 +1,9 @@
+node_modules/
+.env*
+local.settings.json
+*.pem
+*.key
+*.tfstate*
+.terraform/
+private/
+*.zip
