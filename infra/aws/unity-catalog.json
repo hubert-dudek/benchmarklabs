@@ -1,0 +1,232 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Reusable private S3 storage for one Databricks Unity Catalog credential in the commercial AWS partition.",
+  "Parameters": {
+    "RoleName": {
+      "Type": "String",
+      "Default": "benchmarklabs-uc-dev",
+      "AllowedPattern": "[a-zA-Z0-9_-]{1,64}",
+      "Description": "Use a new role name and keep it fixed across updates."
+    },
+    "ExternalId": {
+      "Type": "String",
+      "Default": "",
+      "NoEcho": true,
+      "AllowedPattern": "^$|^[a-zA-Z0-9+=,.@:/_-]{2,1224}$",
+      "Description": "Leave empty on first deployment. On update supply the exact external ID from the Unity Catalog credential."
+    }
+  },
+  "Conditions": {
+    "Configured": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "ExternalId"
+            },
+            ""
+          ]
+        }
+      ]
+    }
+  },
+  "Resources": {
+    "LabData": {
+      "Type": "AWS::S3::Bucket",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "OwnershipControls": {
+          "Rules": [
+            {
+              "ObjectOwnership": "BucketOwnerEnforced"
+            }
+          ]
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true
+        },
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "AES256"
+              }
+            }
+          ]
+        },
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "benchmarklabs"
+          },
+          {
+            "Key": "Scope",
+            "Value": "reusable"
+          }
+        ]
+      }
+    },
+    "SecureTransport": {
+      "Type": "AWS::S3::BucketPolicy",
+      "Properties": {
+        "Bucket": {
+          "Ref": "LabData"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "DenyInsecureTransport",
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:*",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "LabData",
+                    "Arn"
+                  ]
+                },
+                {
+                  "Fn::Sub": "${LabData.Arn}/*"
+                }
+              ],
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "CatalogRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": {
+          "Ref": "RoleName"
+        },
+        "Description": "Access to the benchmarklabs bucket through one Unity Catalog storage credential.",
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "benchmarklabs"
+          },
+          {
+            "Key": "Scope",
+            "Value": "reusable"
+          }
+        ],
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Fn::If": [
+                "Configured",
+                {
+                  "Effect": "Allow",
+                  "Principal": {
+                    "AWS": [
+                      "arn:aws:iam::414351767826:role/unity-catalog-prod-UCMasterRole-14S5ZJVKOTYTL",
+                      {
+                        "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${RoleName}"
+                      }
+                    ]
+                  },
+                  "Action": "sts:AssumeRole",
+                  "Condition": {
+                    "StringEquals": {
+                      "sts:ExternalId": {
+                        "Ref": "ExternalId"
+                      }
+                    }
+                  }
+                },
+                {
+                  "Effect": "Deny",
+                  "Principal": {
+                    "AWS": "arn:aws:iam::414351767826:role/unity-catalog-prod-UCMasterRole-14S5ZJVKOTYTL"
+                  },
+                  "Action": "sts:AssumeRole"
+                }
+              ]
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "DedicatedBenchmarkBucket",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetBucketLocation",
+                    "s3:ListBucket",
+                    "s3:ListBucketMultipartUploads"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "LabData",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetObject",
+                    "s3:PutObject",
+                    "s3:DeleteObject",
+                    "s3:ListMultipartUploadParts",
+                    "s3:AbortMultipartUpload"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "${LabData.Arn}/*"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "sts:AssumeRole",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${RoleName}"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "StorageRoleArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "CatalogRole",
+          "Arn"
+        ]
+      }
+    },
+    "ExternalLocationUrl": {
+      "Value": {
+        "Fn::Sub": "s3://${LabData}/managed/"
+      }
+    },
+    "TrustConfigured": {
+      "Value": {
+        "Fn::If": [
+          "Configured",
+          "yes",
+          "no"
+        ]
+      }
+    }
+  }
+}
