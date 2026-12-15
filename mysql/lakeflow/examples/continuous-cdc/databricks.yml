@@ -1,0 +1,85 @@
+bundle:
+  name: benchmarklabs-mysql-cdc-window
+  databricks_cli_version: ">= 1.27.0"
+  engine: direct
+
+targets:
+  window:
+    default: true
+
+variables:
+  pipeline_id:
+    description: Existing continuous MySQL CDC pipeline ID
+  pilot:
+    description: Unique pilot tag already applied to the pipeline
+  start_utc:
+    description: Intended UTC start in YYYY-MM-DDTHH:MM:00Z format
+  start_cron:
+    description: One dated UTC Quartz trigger from show_window
+  stop_cron:
+    description: Dated UTC Quartz triggers for cutoff and backup from show_window
+  start_pause:
+    default: PAUSED
+  stop_pause:
+    default: PAUSED
+
+resources:
+  jobs:
+    cdc_stop:
+      name: benchmarklabs-mysql-cdc-${var.pilot}-stop
+      tags:
+        project: benchmarklabs
+        pilot: ${var.pilot}
+        method: lakeflow_cdc_control
+        cadence: continuous2h
+        action: stop
+      max_concurrent_runs: 2
+      queue:
+        enabled: false
+      timeout_seconds: 600
+      performance_target: PERFORMANCE_OPTIMIZED
+      schedule:
+        quartz_cron_expression: ${var.stop_cron}
+        timezone_id: UTC
+        pause_status: ${var.stop_pause}
+      tasks:
+        - task_key: stop
+          max_retries: 0
+          notebook_task:
+            notebook_path: ./controller.py
+            base_parameters:
+              job_id: "{{job.id}}"
+              pipeline_id: ${var.pipeline_id}
+              pilot: ${var.pilot}
+              start_utc: ${var.start_utc}
+              action: stop
+
+    cdc_start:
+      name: benchmarklabs-mysql-cdc-${var.pilot}-start
+      tags:
+        project: benchmarklabs
+        pilot: ${var.pilot}
+        method: lakeflow_cdc_control
+        cadence: continuous2h
+        action: start
+      max_concurrent_runs: 1
+      queue:
+        enabled: false
+      timeout_seconds: 600
+      performance_target: PERFORMANCE_OPTIMIZED
+      schedule:
+        quartz_cron_expression: ${var.start_cron}
+        timezone_id: UTC
+        pause_status: ${var.start_pause}
+      tasks:
+        - task_key: start
+          max_retries: 0
+          notebook_task:
+            notebook_path: ./controller.py
+            base_parameters:
+              job_id: "{{job.id}}"
+              pipeline_id: ${var.pipeline_id}
+              pilot: ${var.pilot}
+              start_utc: ${var.start_utc}
+              action: start
+              stop_job_id: ${resources.jobs.cdc_stop.id}
