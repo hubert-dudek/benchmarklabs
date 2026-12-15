@@ -1,0 +1,7 @@
+plan,mar,table_fee,quoted_fee,quote_minus_table,quoted_fee_if_already_committed_5pct,standalone_12x_commit_service
+Standard,20000,14.90,,,,
+Standard,720000,361.40,361.39,-0.01,343.32,
+Standard,7200000,1195.60,1195.59,-0.01,1135.81,13629.73
+Enterprise,20000,18.23,18.23,0.00,17.32,
+Enterprise,720000,481.40,481.39,-0.01,457.32,
+Enterprise,7200000,1594.13,1594.13,0.00,1514.42,18173.08

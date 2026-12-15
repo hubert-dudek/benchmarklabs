@@ -1,35 +1,139 @@
-# Azure MySQL to Snowflake with Openflow
+# Azure MySQL to Snowflake in East US
 
-**Status on 15 December 2026** — Feasibility and list-price model only. There are no measured Snowflake results in this file.
+**15 December 2026 · Simulation only.** No Snowflake ingestion run or invoice backs these numbers. The 10,000-row source batch supplies a validation target. Prices come from the public rate card. The billed minutes are assumptions.
 
-## Can this run on a free trial?
+[Cost comparison and screenshot gallery](README.md) · [Calculator](cost_model.py) · [MySQL workload](../README.md) · [Setup observations](../preflight-results.md)
 
-The [Snowflake platform trial](https://www.snowflake.com/en/snowflake-trial/) advertises $400 of usage for up to 30 days. The [self-service trial rules](https://docs.snowflake.com/en/user-guide/admin-trial-account) exclude Openflow and external network access. [Snowflake directs trial users to its account team](https://docs.snowflake.com/en/user-guide/data-integration/openflow/about) for Openflow enablement. Confirm both capabilities before scheduling the test. Signup requires a valid email address and a choice of cloud, region and edition. The base trial requires no payment method, ends when time or balance runs out, and requires Support for early account cancellation.
+The pilot asks two different questions. How much does a scheduled JDBC read cost? How much does it cost to keep change capture running and publish the changes on a schedule? At one hourly batch of 10,000 new orders, the **30-day Gen1 XS compute projection is $48.00 for Snowpark JDBC and $364.80 for Openflow**. The $316.80 difference comes from two always-on Openflow pool nodes. It buys continuous capture, even between merges. A JDBC cursor on `id` works here because the [writer](../function/workload.js) only appends rows. It would miss updates and deletes to old IDs.
 
-## Conditions for a fair run
+The earlier planning note used AWS Oregon. The current model places Snowflake beside Azure Database for MySQL in **Azure East US (Virginia), Standard edition**. Oregon also lists Standard credits at $2, but its AWS Gen2 XS uses 1.35 credits/hour. The Azure Gen2 XS uses 1.25. Verify the actual account region, edition and warehouse generation before rating a run.
 
-- Use an isolated [Openflow Snowflake deployment](https://docs.snowflake.com/en/user-guide/data-integration/openflow/about-spcs) in AWS US West (Oregon). The [MySQL connector](https://docs.snowflake.com/en/user-guide/data-integration/openflow/connectors/mysql/about) supports Azure Database for MySQL 8.4. Set minimum and maximum runtime nodes to one. Record the runtime size, connector version, warehouse generation, edition and auto-suspend setting.
-- Keep TLS enforced. A [Gen 2 runtime accepts a Gen 1 connector](https://docs.snowflake.com/en/user-guide/data-integration/openflow/gen2/openflow-generations). Use that combination because the Gen 2 MySQL connector currently lacks binlog TLS. Follow [MySQL setup](https://docs.snowflake.com/en/user-guide/data-integration/openflow/connectors/mysql/setup) for the MariaDB JDBC driver and certificate checks on snapshots. Separately configure the Gen 1 `CaptureChangeMySQL` processor with **Verify Identity** and a trusted CA. Recheck after upgrades.
-- Verify binary logging, ROW format, FULL row image **and** FULL row metadata. Azure may require a support request for the metadata setting. Check that retention covers the longest pause. Use a separate TLS-only user with `REPLICATION SLAVE`, `REPLICATION CLIENT` and SELECT limited to the test table. Restrict the external access integration to the source host and port. Use the approved [Snowflake egress ranges](https://docs.snowflake.com/en/user-guide/egress-ip/network-egress) for the source firewall.
-- Isolate each cadence with a separate target and warehouse. Run one case at a time for attributable pool costs. Log the snapshot separately. The full workload has 72 hourly commits of 10,000 inserts, totaling 720,000 unique IDs. Reconcile each batch against the source. For the two-hour window, report new rows separately from any catch-up.
-- For hourly and daily tests, record both capture time and target visibility. The connector’s **Merge Task Schedule CRON** sets UTC merge times. The runtime can still collect changes between merges. A continuous test keeps capture and merge active for two hours. Record startup, shutdown and subsequent idle charges separately.
+## Reproduce the compute comparison
 
-## Published rates and sensitivity
+Run these commands from `mysql/costs` with Python 3.9 or later. They calculate prices offline.
 
-The [Snowflake Service Consumption Table](https://www.snowflake.com/legal-files/CreditConsumptionTable.pdf), effective 10 December 2026, lists AWS Oregon on-demand platform credits at **$2 for Standard** and **$3 for Enterprise**. Save the applicable rate sheet and edition with each result. Prices below use USD.
+```sh
+python cost_model.py
+python cost_model.py --snowpark
+```
 
-| Component | Unit rate | Evidence to collect |
-| --- | ---: | --- |
-| Management pool | 0.11 credits/hour | One CPU_X64_S while the deployment is active, including time with runtimes stopped |
-| Small runtime pool | 0.11 credits/node-hour | Actual CPU_X64_S node uptime, including idle polling |
-| Dedicated XS warehouse | Standard 1 or AWS Gen 2 1.35 credits/hour | Metered runtime including each resume, merges and idle tail |
-| High-performance Snowpipe Streaming | 0.0037 credits/uncompressed GB | Confirm the architecture and billed volume. Classic has a different meter |
-| Telemetry ingestion | 0.0212 credits/GB | Use the actual logging or telemetry line item |
-| Standard storage | $23 per average TB-month | Include staging, journal, target and retained data if charged |
+Each row is a separate case. The 72-hour test has 72 hourly commits, 720,000 unique IDs and either 72 reads or 3 daily reads. The 30-day projection has 7.2 million IDs and either 720 reads or 30 daily reads. For Openflow, the cadence controls journal merges while capture continues. Both methods use the same assumed **total billed time per warehouse wake**, including any idle tail. Actual durations may differ.
 
-Sources are tables 1(a), 1(b), 1(f), 2(a), 3(a) and 5, plus [Openflow billing and scaling](https://docs.snowflake.com/en/user-guide/data-integration/openflow/cost-spcs). Openflow compute and the example non-interactive XS warehouse each have a 60-second minimum with per-second billing thereafter. A suspended warehouse stops accruing compute. The management pool continues to accrue credits until the deployment is inactive.
+| Method | Cadence | XS minutes per wake | Pools, 72 h | XS, 72 h | Total, 72 h | Per million IDs | Total, 30 days |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Snowpark JDBC | Hourly | 2 | — | $4.80 | $4.80 | $6.67 | $48.00 |
+| Snowpark JDBC | Daily | 4 | — | $0.40 | $0.40 | $0.56 | $4.00 |
+| Openflow | Hourly | 2 | $31.68 | $4.80 | $36.48 | $50.67 | $364.80 |
+| Openflow | Daily | 4 | $31.68 | $0.40 | $32.08 | $44.56 | $320.80 |
 
-**Example only.** Two hours of management plus one Small node cost 0.44 credits. A Standard XS warehouse running throughout adds 2 credits. The subtotal is **2.44 credits**, or **$4.88 Standard / $7.32 Enterprise**, before other meters. Keeping both pools live for 72 hours consumes 15.84 credits before warehouse usage. Substitute actual billed hours for each component. Include any other attributable infrastructure, serverless services and adjusted cloud services. Report network charges and shared source expenses separately from the ingestion comparison. For cost per million inserts, divide attributable ingestion cost by the verified new distinct row count and multiply by 1,000,000. Leave that metric blank for empty baselines.
+- **Warehouse.** Multiply the count of distinct wakes by billed minutes per wake, divide by 60, then multiply by credits/hour and USD/credit. For hourly reads over 72 hours, `72 × 2 / 60 × 1 × $2 = $4.80`. For three daily reads, `3 × 4 / 60 × 1 × $2 = $0.40`.
+- **Openflow.** Add billed node-hours for each pool. With one control node and one Small runtime node, `2 × 0.11 × $2 = $0.44/hour`. That is 15.84 credits over 72 hours or 158.4 credits over 30 days. Switching from hourly to daily merges saves $44 a month under these assumptions. The capture pools still cost $316.80.
+- **Per million.** Divide each unrounded 72-hour subtotal by 0.72. For a live run use the verified number of new distinct IDs in millions. Leave the metric blank for an empty baseline.
+- **Two-hour continuous case.** If the XS stays awake throughout, `2 × (0.11 + 0.11 + 1) = 2.44` credits. That costs **$4.88 on Standard** or **$7.32 on Enterprise** before the remaining meters. Report new rows separately from catch-up, even if the destination loads both together.
+
+### Why warehouse settings matter
+
+[New standard warehouses default to Gen2 where available](https://docs.snowflake.com/en/user-guide/warehouses-gen2). Pin the generation and record the actual warehouse configuration. The following comparison keeps the same timings to isolate the rate change.
+
+| Azure XS | USD/hour | 1 billed minute | 5 billed minutes | JDBC hourly / daily, 30 days | Openflow hourly / daily, 30 days |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Gen1 | $2.00 | $0.0333 | $0.1667 | $48 / $4 | $364.80 / $320.80 |
+| Gen2 | $2.50 | $0.0417 | $0.2083 | $60 / $5 | $376.80 / $321.80 |
+
+[Warehouse billing](https://docs.snowflake.com/en/user-guide/warehouses-overview) applies a **60-second minimum** each time a regular warehouse starts or resumes, then bills by the second. For each continuous awake interval use `max(60, ceil(awake_seconds))`. Several statements in one interval share the minimum. A suspended warehouse consumes zero warehouse compute.
+
+[`AUTO_SUSPEND`](https://docs.snowflake.com/en/sql-reference/sql/create-warehouse) is an inactivity threshold in **seconds**. Snowflake checks for idle warehouses roughly every 30 seconds. A setting of 60 allows about a minute of idle time after work, and the check can add time. The billing minimum applies to the whole interval. Avoid adding another minute to a duration that already exceeds the minimum.
+
+Snowflake's [MySQL connector example](https://docs.snowflake.com/en/user-guide/data-integration/openflow/connectors/mysql/setup) sets `AUTO_SUSPEND = 300`. Five idle minutes at every hourly wake would cost **$120/month in idle Gen1 XS compute alone** (720 × 5 / 60 × $2). The 2- and 4-minute scenarios require earlier suspension. Verify the actual idle tail and use the `--snowpark` sensitivity rows if it differs.
+
+## List prices and separate charges
+
+The [Snowflake Service Consumption Table](https://www.snowflake.com/legal-files/CreditConsumptionTable.pdf) used here took effect **10 December 2026**. The link can change when a new rate card takes effect. Page numbers below refer to that edition. All money amounts are USD before credits, discounts and tax.
+
+| Component | Published rate | Where to verify |
+| --- | --- | --- |
+| Azure East US platform credit | $2 Standard, $3 Enterprise | [Table 2(a), p. 5](https://www.snowflake.com/legal-files/CreditConsumptionTable.pdf#page=5) |
+| Standard XS warehouse | Gen1 1 credit/h, Azure Gen2 1.25 credits/h | [Tables 1(a) and 1(b), p. 2](https://www.snowflake.com/legal-files/CreditConsumptionTable.pdf#page=2) |
+| Openflow control and Small runtime | 0.11 credits per `CPU_X64_S` node-hour for each pool | [Table 1(f), p. 2](https://www.snowflake.com/legal-files/CreditConsumptionTable.pdf#page=2) |
+| High-performance Snowpipe Streaming | 0.0037 credits per uncompressed GB ($0.0074 on Standard) | [Table 5, p. 17](https://www.snowflake.com/legal-files/CreditConsumptionTable.pdf#page=17) |
+| Telemetry Data Ingest | 0.0212 credits per GB ($0.0424 on Standard) | [Table 5, p. 17](https://www.snowflake.com/legal-files/CreditConsumptionTable.pdf#page=17) |
+| Standard storage, on demand | $23 per average TB-month, using compressed size when applicable | [Table 3(a), p. 8](https://www.snowflake.com/legal-files/CreditConsumptionTable.pdf#page=8) |
+
+The comparison includes only warehouse compute and the modeled Openflow nodes. Reconcile these other costs separately.
+
+1. **Streaming.** The MySQL connector loads through Snowpipe Streaming. [High-performance ingestion](https://docs.snowflake.com/en/user-guide/snowpipe-streaming/snowpipe-streaming-high-performance-cost) measures input bytes. A batch's 9,600,000 payload bytes exclude other fields, journal metadata and retries. Use the actual meter. Classic Streaming uses a different compute and client pricing model.
+2. **Operations and retention.** Capture any logging or telemetry, SPCS infrastructure, data transfer, storage for stages, journals and retained data, serverless services and adjusted cloud services. Use the billed line item once. For eligible warehouse activity, daily cloud services receive an adjustment up to 10% of daily warehouse credits. Use the daily account view for that adjustment.
+3. **Run boundaries.** Report initial snapshot, provisioning, retries, drain, shutdown, monitoring, generator, shared source and network charges separately. Azure co-location alone does not establish a zero network bill. Keep trial coverage and invoiced cash distinct from gross list cost.
+
+## Access and a minimal JDBC test
+
+The [platform trial](https://www.snowflake.com/en/snowflake-trial/) advertised $400 of usage for up to 30 days at review time. It starts without a card and ends when time or credits run out. [Trial accounts](https://docs.snowflake.com/en/user-guide/admin-trial-account) normally exclude outbound network access and Openflow. Ask the Snowflake account team about [external access](https://docs.snowflake.com/en/developer-guide/external-network-access/external-network-access-limitations) and, only for CDC, [Openflow](https://docs.snowflake.com/en/user-guide/data-integration/openflow/about). Adding a card and upgrading are separate actions. A paid upgrade retains unused trial credits, and excess usage can incur charges. Early trial cancellation goes through Support.
+
+[Snowpark Python JDBC](https://docs.snowflake.com/en/developer-guide/snowpark/python/snowpark-jdbc) is in **open preview** at the review date. Its Java table function reads into a Snowflake temporary table. Stage only the approved JDBC driver JAR. The orders move directly from MySQL without user-managed data files, Parquet, Auto Loader or an Openflow deployment.
+
+1. In a fresh test schema, use an isolated role and a MySQL user with read access to `orders`. Store the credentials in a Snowflake password secret. Restrict the [external access integration](https://docs.snowflake.com/en/developer-guide/external-network-access/creating-using-external-network-access) to that secret and an egress rule for the approved host and port. Check [egress addressing](https://docs.snowflake.com/en/user-guide/egress-ip/network-egress) and the permitted route to the Azure MySQL firewall. Test DNS, certificate trust and hostname verification without weakening TLS.
+2. Stage the MySQL Connector/J JAR without compression. Record the driver version and checksum. Grant the test role only the required secret, integration, stage, schema and warehouse access, including the ability to create the temporary function and suspend this dedicated warehouse.
+3. Confirm batch 0 has committed using the source log. A dedicated warehouse prevents interference. Create it once under a fresh name. Do not start a recurring job for this check.
+
+```sql
+CREATE WAREHOUSE MYSQL_JDBC_TEST_XS
+  WAREHOUSE_TYPE = STANDARD
+  WAREHOUSE_SIZE = XSMALL
+  GENERATION = '1'
+  INITIALLY_SUSPENDED = TRUE
+  AUTO_RESUME = TRUE
+  AUTO_SUSPEND = 60
+  STATEMENT_TIMEOUT_IN_SECONDS = 180;
+```
+
+Use a Snowpark Python client session with the test database, schema and role selected. Adapt the example names, driver path and reserved `.invalid` hostname before use. The [MySQL TLS option](https://dev.mysql.com/doc/connector-j/en/connector-j-connp-props-security.html) verifies identity. Keep credentials out of the URL, source code and query tags. The `WHERE` clause limits the source rows. [JDBC partition bounds](https://docs.snowflake.com/en/developer-guide/snowpark/reference/python/latest/snowpark/api/snowflake.snowpark.DataFrameReader.jdbc) only determine partition strides.
+
+```python
+def check_first_batch(session):
+    session.use_warehouse("MYSQL_JDBC_TEST_XS")
+    session.sql("ALTER SESSION SET QUERY_TAG = 'mysql_jdbc_batch_00'").collect()
+    try:
+        orders = session.read.jdbc(
+            url="jdbc:mysql://source.example.invalid:3306/benchmark?sslMode=VERIFY_IDENTITY",
+            udtf_configs={
+                "external_access_integration": "MYSQL_READER_EAI",
+                "secret": "MYSQL_READER_SECRET",
+                "imports": ["@DRIVERS/mysql-connector-j.jar"],
+            },
+            query=(
+                "SELECT id, batch_id, written_utc, amount_cents, payload FROM orders "
+                "WHERE batch_id = 0 AND id BETWEEN 1 AND 10000"
+            ),
+            query_timeout=60,
+        ).to_df("ID", "BATCH_ID", "WRITTEN_UTC", "AMOUNT_CENTS", "PAYLOAD")
+        orders.write.save_as_table("JDBC_BATCH_00", table_type="temporary")
+        result = session.sql("""
+            SELECT COUNT(*), COUNT(DISTINCT id), MIN(id), MAX(id),
+                   SUM(amount_cents), SUM(OCTET_LENGTH(payload))
+            FROM JDBC_BATCH_00
+        """).collect()[0]
+        if tuple(result) != (10000, 10000, 1, 10000, 499895000, 9600000):
+            raise ValueError(f"Unexpected batch totals: {tuple(result)}")
+        return tuple(result)
+    finally:
+        session.sql("ALTER WAREHOUSE MYSQL_JDBC_TEST_XS SUSPEND").collect()
+
+
+# In a fresh session, invoke once after configuring the prerequisites.
+# print(check_first_batch(session))
+```
+
+This is a proposed connectivity and integrity check. It has not been run against the cloud account. The [writer](../function/workload.js) sets each amount to `MOD(id × 7919, 100000)` cents and each payload to 960 ASCII characters. Counts, sums and lengths cannot prove byte equality. Compare source and destination hashes if needed. Record elapsed time through validation, verify suspension even after an error and close the test session. The timeout applies per statement. Total spend can exceed a single statement's estimate.
+
+For the full comparison, use a separate persistent target for each method and cadence. Run one case at a time. Select each bounded, committed ID range and merge by primary key. Advance the watermark only after successful validation. Check `load_log` for missing hours. Schedule the read ten minutes after the last write of each interval. For every batch record the source finish timestamp as a pre-commit proxy, first complete target visibility, execution duration and catch-up separately.
+
+## Openflow CDC prerequisites
+
+- **Use TLS throughout.** The [MySQL connector](https://docs.snowflake.com/en/user-guide/data-integration/openflow/connectors/mysql/about) supports Azure Database for MySQL 8.4. At review time the Gen2 MySQL connector is in public preview and lacks binlog TLS. Select a [Gen1 connector on a Gen2 runtime](https://docs.snowflake.com/en/user-guide/data-integration/openflow/gen2/openflow-generations). The XS warehouse generation is a separate choice.
+- **Check both connections.** Follow [MySQL setup](https://docs.snowflake.com/en/user-guide/data-integration/openflow/connectors/mysql/setup) for the MariaDB JDBC driver and full certificate verification on snapshots. Separately set the Gen1 `CaptureChangeMySQL` processor to **Verify Identity** with a trusted CA. Recheck after upgrades. Use a separate TLS-only user with `REPLICATION SLAVE`, `REPLICATION CLIENT` and `SELECT` restricted to the test table. Restrict network access to the source endpoint.
+- **Verify the binary log.** Check binary logging, `ROW` format, `FULL` row image, `FULL` row metadata and an empty `binlog_row_value_options`. The pilot reported `MINIMAL` metadata. Azure requires a support request for the change. Verify the effective value before testing. Retain the binlog beyond the longest pause. Snowflake recommends at least 72 hours. The preflight recorded 604,800 seconds (seven days).
+- **Isolate the costs.** Use an [Openflow Snowflake deployment](https://docs.snowflake.com/en/user-guide/data-integration/openflow/about-spcs) in Azure East US and one [Small S1 runtime](https://docs.snowflake.com/en/user-guide/data-integration/openflow/connectors/cdc-runtime-sizing) with minimum and maximum nodes set to one for this scenario. Check sustained throughput and burst handling. Record the connector version and pool identities. The warehouse handles initial snapshots and incremental merges. Log them separately.
+- **Measure freshness and shutdown.** The connector's `Merge Task Schedule CRON` uses UTC. Record both capture and target visibility, plus any final drain interval. [Openflow compute](https://docs.snowflake.com/en/user-guide/data-integration/openflow/cost-spcs) bills by the second with a 60-second minimum. Runtime pools can take ten minutes to scale to zero. The control pool keeps running with all runtimes stopped while the deployment remains active. Export evidence and verify that charges for dedicated test resources stop after teardown.
 
 ## Evidence queries
 
@@ -47,6 +151,17 @@ FROM snowflake.account_usage.metering_history
 WHERE start_time >= TO_TIMESTAMP_LTZ($d0)
   AND start_time <  TO_TIMESTAMP_LTZ($d1)
 ORDER BY start_time, service_type, name;
+
+-- Isolate the warehouse. Replace its name if testing a different case.
+-- The difference estimates idle compute after query attribution settles.
+SELECT start_time, end_time, warehouse_name, credits_used_compute,
+       credits_attributed_compute_queries,
+       credits_used_compute - credits_attributed_compute_queries AS idle_credits
+FROM snowflake.account_usage.warehouse_metering_history
+WHERE start_time >= TO_TIMESTAMP_LTZ($d0)
+  AND start_time <  TO_TIMESTAMP_LTZ($d1)
+  AND warehouse_name = 'MYSQL_JDBC_TEST_XS'
+ORDER BY start_time;
 
 -- Account-wide check after daily cloud-services adjustments.
 SELECT usage_date, service_type, credits_used_compute,
@@ -69,5 +184,5 @@ ORDER BY usage_date, service_type, balance_source;
 ```
 
 1. For [hourly metering](https://docs.snowflake.com/en/sql-reference/account-usage/metering_history), identify `OPENFLOW_COMPUTE_SNOWFLAKE` by pool name and entity. Separate `_CONTROL_POOL` from runtime pools. A shared pool cannot prove a per-connector cost. Match dedicated warehouses, pipes and other meters independently. `OPENFLOW_USAGE_HISTORY` covers BYOC only.
-2. Use [daily metering](https://docs.snowflake.com/en/sql-reference/account-usage/metering_daily_history) to reconcile credits. Use [daily currency usage](https://docs.snowflake.com/en/sql-reference/organization-usage/usage_in_currency_daily) to distinguish free usage and adjustments. These are three views of overlapping charges. Never sum their totals.
-3. Allow up to 3 hours for normal hourly metering, 6 for cloud services, 12 for Snowpipe Streaming and 72 for daily currency data. Label missing values as pending. Report measured credits, modeled paid cost, trial coverage and invoiced cash separately. Preserve export times and recheck adjustments before publication.
+2. Use [daily metering](https://docs.snowflake.com/en/sql-reference/account-usage/metering_daily_history) to reconcile credits. Use [daily currency usage](https://docs.snowflake.com/en/sql-reference/organization-usage/usage_in_currency_daily) to distinguish free usage and adjustments. The [warehouse breakdown](https://docs.snowflake.com/en/sql-reference/account-usage/warehouse_metering_history) explains compute already present in the account totals. Never sum the views.
+3. Allow up to 3 hours for normal hourly metering, 6 for cloud services and warehouse query attribution, 12 for Snowpipe Streaming and 72 for daily currency data. Label missing values as pending. Report measured credits, modeled paid cost, trial coverage and invoiced cash separately. Preserve export times and recheck adjustments before publication.

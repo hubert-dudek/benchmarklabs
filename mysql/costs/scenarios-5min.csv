@@ -1,0 +1,15 @@
+method,sync,service_72h,compute_72h,total_72h,per_1m_72h,service_30d,compute_30d,total_30d,commit_service_30d,commit_total_30d,commit_service_12x,commit_total_12x
+Lakeflow query,Hourly,0.00,6.30,6.30,8.75,0.00,63.00,63.00,,,,
+Lakeflow query,Daily,0.00,0.53,0.53,0.73,0.00,5.25,5.25,,,,
+JDBC serverless,Hourly,0.00,25.20,25.20,35.00,0.00,252.00,252.00,,,,
+JDBC serverless,Daily,0.00,1.58,1.58,2.19,0.00,15.75,15.75,,,,
+JDBC classic,Hourly,3.78,3.02,6.80,9.45,37.80,30.24,68.04,,,,
+JDBC classic,Daily,0.23,0.18,0.41,0.56,2.25,1.80,4.05,,,,
+Snowflake Openflow,Hourly,31.68,4.80,36.48,50.67,316.80,48.00,364.80,,,,
+Snowflake Openflow,Daily,31.68,0.40,32.08,44.56,316.80,4.00,320.80,,,,
+Snowpark JDBC,Hourly,0.00,4.80,4.80,6.67,0.00,48.00,48.00,,,,
+Snowpark JDBC,Daily,0.00,0.40,0.40,0.56,0.00,4.00,4.00,,,,
+Fivetran Standard,Hourly,361.39,18.82,380.21,528.06,1195.59,188.16,1383.75,1135.81,1323.97,13629.73,15887.65
+Fivetran Standard,Daily,361.39,0.98,362.37,503.29,1195.59,9.80,1205.39,1135.81,1145.61,13629.73,13747.33
+Fivetran Enterprise,Hourly,481.39,18.82,500.21,694.73,1594.13,188.16,1782.29,1514.42,1702.58,18173.08,20431.00
+Fivetran Enterprise,Daily,481.39,0.98,482.37,669.96,1594.13,9.80,1603.93,1514.42,1524.22,18173.08,18290.68

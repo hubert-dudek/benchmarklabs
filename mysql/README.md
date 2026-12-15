@@ -2,6 +2,8 @@
 
 This pilot measures cost and freshness for an append-only workload. It does not test updates or deletes.
 
+See the [ingestion cost comparison](costs/README.md) for modeled hourly and daily costs, public price screenshots, billing queries and a reproducible Python calculator.
+
 ## Source
 
 1. Use a dedicated MySQL 8 Flexible Server with TLS, row binlogs and retention exceeding the longest recovery interval. Apply schema.sql in a new empty database. Give the writer INSERT on orders and INSERT, SELECT, UPDATE on load_log. Use separate connector identities with the required replication grants. Restrict network access to the actual connector and writer egress addresses.
