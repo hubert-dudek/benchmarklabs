@@ -1,0 +1,304 @@
+bundle:
+  name: benchmarklabs-mysql-jdbc
+
+sync:
+  exclude:
+    - "*.md"
+    - test_*.py
+
+variables:
+  target_catalog:
+    description: Existing Unity Catalog catalog for this workspace.
+  connection:
+    description: Name of the AWS Unity Catalog JDBC connection.
+  host:
+    description: Azure Database for MySQL server FQDN for classic compute.
+  pilot:
+    default: mysql_261214
+  node_type:
+    default: Standard_D2ads_v6
+  hourly_cron_utc:
+    default: "0 10 * * * ?"
+  daily_cron_utc:
+    description: Daily Quartz schedule in UTC.
+  fast_time_utc:
+    description: Quartz second, minute and hour for the warm job launch.
+  fast_date_utc:
+    description: "One calendar date in Quartz format, e.g. 12 4 ? 2030."
+  window_start_utc:
+    description: "UTC polling start on the selected date, e.g. 2030-04-12T16:00:00Z."
+  hourly_status:
+    default: PAUSED
+  daily_status:
+    default: PAUSED
+  fast2h_status:
+    default: PAUSED
+
+targets:
+  aws:
+    variables:
+      host: ""
+      daily_cron_utc: "0 10 15 * * ?"
+      fast_time_utc: "0 57 15"
+    resources:
+      jobs:
+        jdbc_serverless_hourly:
+          name: benchmarklabs-${var.pilot}-jdbc_serverless_hourly
+          tags:
+            project: benchmarklabs
+            pilot: ${var.pilot}
+            method: jdbc
+            cadence: hourly
+            compute: serverless
+          max_concurrent_runs: 1
+          queue:
+            enabled: false
+          timeout_seconds: 600
+          performance_target: STANDARD
+          schedule:
+            quartz_cron_expression: "${var.hourly_cron_utc}"
+            timezone_id: UTC
+            pause_status: ${var.hourly_status}
+          parameters:
+            - name: phase
+              default: measured
+          tasks:
+            - task_key: ingest
+              max_retries: 0
+              retry_on_timeout: false
+              notebook_task:
+                notebook_path: ./ingest.py
+                base_parameters:
+                  variant: serverless
+                  target_catalog: ${var.target_catalog}
+                  target_schema: jdbc_serverless_hourly
+                  read_option: query
+                  connection: ${var.connection}
+
+        jdbc_serverless_daily:
+          name: benchmarklabs-${var.pilot}-jdbc_serverless_daily
+          tags:
+            project: benchmarklabs
+            pilot: ${var.pilot}
+            method: jdbc
+            cadence: daily
+            compute: serverless
+          max_concurrent_runs: 1
+          queue:
+            enabled: false
+          timeout_seconds: 600
+          performance_target: STANDARD
+          schedule:
+            quartz_cron_expression: "${var.daily_cron_utc}"
+            timezone_id: UTC
+            pause_status: ${var.daily_status}
+          parameters:
+            - name: phase
+              default: measured
+          tasks:
+            - task_key: ingest
+              max_retries: 0
+              retry_on_timeout: false
+              notebook_task:
+                notebook_path: ./ingest.py
+                base_parameters:
+                  variant: serverless
+                  target_catalog: ${var.target_catalog}
+                  target_schema: jdbc_serverless_daily
+                  read_option: query
+                  connection: ${var.connection}
+
+        jdbc_serverless_fast2h:
+          name: benchmarklabs-${var.pilot}-jdbc_serverless_fast2h
+          tags:
+            project: benchmarklabs
+            pilot: ${var.pilot}
+            method: jdbc
+            cadence: fast2h
+            compute: serverless
+          max_concurrent_runs: 1
+          queue:
+            enabled: false
+          timeout_seconds: 7500
+          performance_target: STANDARD
+          schedule:
+            quartz_cron_expression: "${var.fast_time_utc} ${var.fast_date_utc}"
+            timezone_id: UTC
+            pause_status: ${var.fast2h_status}
+          parameters:
+            - name: phase
+              default: measured
+          tasks:
+            - task_key: ingest
+              max_retries: 0
+              retry_on_timeout: false
+              notebook_task:
+                notebook_path: ./ingest.py
+                base_parameters:
+                  variant: serverless
+                  target_catalog: ${var.target_catalog}
+                  target_schema: jdbc_serverless_fast2h
+                  read_option: query
+                  connection: ${var.connection}
+                  window_start_utc: ${var.window_start_utc}
+
+  azure:
+    variables:
+      connection: ""
+      daily_cron_utc: "0 30 15 * * ?"
+      fast_time_utc: "0 50 15"
+    resources:
+      jobs:
+        jdbc_classic_hourly:
+          name: benchmarklabs-${var.pilot}-jdbc_classic_hourly
+          tags:
+            project: benchmarklabs
+            pilot: ${var.pilot}
+            method: jdbc
+            cadence: hourly
+            compute: classic
+          max_concurrent_runs: 1
+          queue:
+            enabled: false
+          timeout_seconds: 960
+          schedule:
+            quartz_cron_expression: "${var.hourly_cron_utc}"
+            timezone_id: UTC
+            pause_status: ${var.hourly_status}
+          parameters:
+            - name: phase
+              default: measured
+          tasks:
+            - task_key: ingest
+              max_retries: 0
+              retry_on_timeout: false
+              notebook_task:
+                notebook_path: ./ingest.py
+                base_parameters:
+                  variant: classic
+                  target_catalog: ${var.target_catalog}
+                  target_schema: jdbc_classic_hourly
+                  read_option: query
+                  host: ${var.host}
+              new_cluster:
+                spark_version: 17.3.x-scala2.13
+                node_type_id: ${var.node_type}
+                driver_node_type_id: ${var.node_type}
+                num_workers: 2
+                data_security_mode: SINGLE_USER
+                runtime_engine: STANDARD
+                azure_attributes:
+                  first_on_demand: 3
+                  availability: ON_DEMAND_AZURE
+                custom_tags:
+                  project: benchmarklabs
+                  pilot: ${var.pilot}
+                  method: jdbc
+                  cadence: hourly
+                  compute: classic
+              libraries:
+                - maven:
+                    coordinates: com.mysql:mysql-connector-j:9.5.0
+
+        jdbc_classic_daily:
+          name: benchmarklabs-${var.pilot}-jdbc_classic_daily
+          tags:
+            project: benchmarklabs
+            pilot: ${var.pilot}
+            method: jdbc
+            cadence: daily
+            compute: classic
+          max_concurrent_runs: 1
+          queue:
+            enabled: false
+          timeout_seconds: 960
+          schedule:
+            quartz_cron_expression: "${var.daily_cron_utc}"
+            timezone_id: UTC
+            pause_status: ${var.daily_status}
+          parameters:
+            - name: phase
+              default: measured
+          tasks:
+            - task_key: ingest
+              max_retries: 0
+              retry_on_timeout: false
+              notebook_task:
+                notebook_path: ./ingest.py
+                base_parameters:
+                  variant: classic
+                  target_catalog: ${var.target_catalog}
+                  target_schema: jdbc_classic_daily
+                  read_option: query
+                  host: ${var.host}
+              new_cluster:
+                spark_version: 17.3.x-scala2.13
+                node_type_id: ${var.node_type}
+                driver_node_type_id: ${var.node_type}
+                num_workers: 2
+                data_security_mode: SINGLE_USER
+                runtime_engine: STANDARD
+                azure_attributes:
+                  first_on_demand: 3
+                  availability: ON_DEMAND_AZURE
+                custom_tags:
+                  project: benchmarklabs
+                  pilot: ${var.pilot}
+                  method: jdbc
+                  cadence: daily
+                  compute: classic
+              libraries:
+                - maven:
+                    coordinates: com.mysql:mysql-connector-j:9.5.0
+
+        jdbc_classic_fast2h:
+          name: benchmarklabs-${var.pilot}-jdbc_classic_fast2h
+          tags:
+            project: benchmarklabs
+            pilot: ${var.pilot}
+            method: jdbc
+            cadence: fast2h
+            compute: classic
+          max_concurrent_runs: 1
+          queue:
+            enabled: false
+          timeout_seconds: 7800
+          schedule:
+            quartz_cron_expression: "${var.fast_time_utc} ${var.fast_date_utc}"
+            timezone_id: UTC
+            pause_status: ${var.fast2h_status}
+          parameters:
+            - name: phase
+              default: measured
+          tasks:
+            - task_key: ingest
+              max_retries: 0
+              retry_on_timeout: false
+              notebook_task:
+                notebook_path: ./ingest.py
+                base_parameters:
+                  variant: classic
+                  target_catalog: ${var.target_catalog}
+                  target_schema: jdbc_classic_fast2h
+                  read_option: query
+                  host: ${var.host}
+                  window_start_utc: ${var.window_start_utc}
+              new_cluster:
+                spark_version: 17.3.x-scala2.13
+                node_type_id: ${var.node_type}
+                driver_node_type_id: ${var.node_type}
+                num_workers: 2
+                data_security_mode: SINGLE_USER
+                runtime_engine: STANDARD
+                azure_attributes:
+                  first_on_demand: 3
+                  availability: ON_DEMAND_AZURE
+                custom_tags:
+                  project: benchmarklabs
+                  pilot: ${var.pilot}
+                  method: jdbc
+                  cadence: fast2h
+                  compute: classic
+              libraries:
+                - maven:
+                    coordinates: com.mysql:mysql-connector-j:9.5.0

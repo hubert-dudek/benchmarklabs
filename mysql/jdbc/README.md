@@ -2,6 +2,8 @@
 
 Run [ingest.py](ingest.py) as a Databricks notebook task. Both modes use one JDBC partition, the same source filter and an insert-only Delta merge. The [writer](../function/workload.js) must commit whole 10,000-row batches in increasing ID order, starting at 1. This test misses updates, deletes and late inserts below the watermark. It measures incremental polling.
 
+Use the [Databricks bundle guide](BUNDLE.md) to manage three jobs per workspace, bind existing jobs and run one-off baselines. All schedules start paused.
+
 ## Set up the two readers
 
 Use a read-only MySQL user `bench_jdbc` with SELECT on `benchmarklabs.orders`. Pin the same Connector/J version on both compute types. Verify network access, server CA trust and host identity. Keep job parameter editing, run overrides, notebook changes and secret access restricted to trusted operators. The classic host widget determines where the reader authenticates.
