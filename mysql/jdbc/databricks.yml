@@ -17,6 +17,8 @@ variables:
     default: mysql_261214
   node_type:
     default: Standard_D2ads_v6
+  fast_node_type:
+    default: Standard_E2ads_v6
   hourly_cron_utc:
     default: "0 10 * * * ?"
   daily_cron_utc:
@@ -145,8 +147,10 @@ targets:
   azure:
     variables:
       connection: ""
-      daily_cron_utc: "0 30 15 * * ?"
-      fast_time_utc: "0 50 15"
+      daily_cron_utc: "0 40 15 16-18 12 ? 2026"
+      fast_time_utc: "0 46 15"
+      fast_date_utc: "16 12 ? 2026"
+      window_start_utc: "2026-12-16T16:00:00Z"
     resources:
       jobs:
         jdbc_classic_hourly:
@@ -262,7 +266,7 @@ targets:
           max_concurrent_runs: 1
           queue:
             enabled: false
-          timeout_seconds: 7800
+          timeout_seconds: 8100
           schedule:
             quartz_cron_expression: "${var.fast_time_utc} ${var.fast_date_utc}"
             timezone_id: UTC
@@ -285,8 +289,8 @@ targets:
                   window_start_utc: ${var.window_start_utc}
               new_cluster:
                 spark_version: 17.3.x-scala2.13
-                node_type_id: ${var.node_type}
-                driver_node_type_id: ${var.node_type}
+                node_type_id: ${var.fast_node_type}
+                driver_node_type_id: ${var.fast_node_type}
                 num_workers: 2
                 data_security_mode: SINGLE_USER
                 runtime_engine: STANDARD

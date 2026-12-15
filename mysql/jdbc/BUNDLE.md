@@ -8,10 +8,16 @@
 | aws | `jdbc_serverless_daily` | 15:10 daily | 600 s |
 | aws | `jdbc_serverless_fast2h` | 15:57 on the chosen date | 7,500 s |
 | azure | `jdbc_classic_hourly` | Minute 10 of each hour | 960 s |
-| azure | `jdbc_classic_daily` | 15:30 daily | 960 s |
-| azure | `jdbc_classic_fast2h` | 15:50 on the chosen date | 7,800 s |
+| azure | `jdbc_classic_daily` | 15:40 on December 16–18, 2026 | 960 s |
+| azure | `jdbc_classic_fast2h` | 15:46 on Wednesday, December 16, 2026 | 8,100 s |
 
-AWS uses standard-performance serverless jobs and an existing Unity Catalog JDBC connection. Azure starts a dedicated on-demand driver and two workers for each run, with Databricks Runtime 17.3 LTS and Connector/J 9.5.0. Override `node_type` for all three nodes if the default SKU is unavailable. Use the same driver version in the AWS connection. The classic task reads the existing `benchmarklabs-mysql/mysql-reader` secret. Never pass a password as a bundle variable.
+AWS uses standard-performance serverless jobs and an existing Unity Catalog JDBC connection. Azure starts a dedicated on-demand driver and two workers for each run, with Databricks Runtime 17.3 LTS and Connector/J 9.5.0. Use the same driver version in the AWS connection. The classic task reads the existing `benchmarklabs-mysql/mysql-reader` secret. Never pass a password as a bundle variable.
+
+## Azure compute and timing
+
+The hourly and daily jobs each use three [Standard_D2ads_v6](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/dadsv6-series) nodes with 2 vCPUs and 8 GiB each. The 15:40 daily trigger separates it from the 15:10 hourly run. The two-hour job uses three [Standard_E2ads_v6](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/memory-optimized/eadsv6-series) nodes with 2 vCPUs and 16 GiB each. Two overlapping clusters need 12 vCPUs, exceeding the pilot's 10-vCPU quota in the D family. The fast cluster draws on a separate family quota. Account for the different SKU and memory when comparing cost and timing.
+
+Override `node_type` for hourly and daily runs or `fast_node_type` for the two-hour run. Each variable applies to both the driver and workers of its jobs. The 15:46 launch leaves 14 minutes for provisioning before the 16:00–18:00 UTC window. The fast job timeout covers 135 minutes, including warm-up.
 
 ## Validate each workspace
 
@@ -35,6 +41,7 @@ $env:BUNDLE_VAR_host = '<server>.mysql.database.azure.com'
 # For either target
 $env:BUNDLE_VAR_target_catalog = 'lab'
 $day = [datetime]::new(2030, 4, 12)
+if ($target -eq 'azure') { $day = [datetime]::new(2026, 12, 16) }
 $env:BUNDLE_VAR_fast_date_utc = $day.ToString('d M ? yyyy')
 $env:BUNDLE_VAR_window_start_utc = $day.ToString("yyyy-MM-dd'T'16:00:00'Z'")
 databricks current-user me -p $profile
@@ -42,7 +49,7 @@ databricks bundle validate --strict -p $profile -t $target
 databricks bundle summary -p $profile -t $target
 ```
 
-Use one specific date for both targets. The fast jobs launch before the shared 16:00–18:00 UTC window. To change it, set `fast_time_utc` to the launch second, minute and hour for each target, adjust `window_start_utc` and keep the warm-up under 15 minutes. Keep job timeouts long enough for warm-up and the full window. Adjust `hourly_cron_utc` and `daily_cron_utc` for other schedules. The configurable `pilot` label defaults to `mysql_261214`. Changing this tag reuses the same schemas. Use a fresh catalog to isolate a separate experiment.
+For a paired experiment, replace the example dates with the same future day on both targets. Update the Azure `daily_cron_utc` range independently if you move the experiment. The fast jobs launch before the shared 16:00–18:00 UTC window. To change it, set `fast_time_utc` to the launch second, minute and hour for each target, adjust `window_start_utc` and keep the warm-up under 15 minutes. Keep job timeouts long enough for warm-up and the full window. Adjust `hourly_cron_utc` and `daily_cron_utc` for other schedules. The configurable `pilot` label defaults to `mysql_261214`. Changing this tag reuses the same schemas. Use a fresh catalog to isolate a separate experiment.
 
 ## Adopt existing jobs before any deployment
 
