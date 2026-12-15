@@ -1,0 +1,165 @@
+bundle:
+  name: benchmarklabs-mysql-query
+  databricks_cli_version: ">= 1.27.0"
+  engine: direct
+
+targets:
+  benchmark:
+    default: true
+
+variables:
+  catalog:
+    description: Existing Unity Catalog destination catalog
+  connection:
+    description: Existing Unity Catalog MySQL connection
+  pilot:
+    default: mysql_261214
+  suffix:
+    default: "20261214"
+  hourly_cron:
+    default: "0 10 * * * ?"
+  daily_cron:
+    default: "0 10 15 ? * WED-FRI"
+  fast2h_cron:
+    default: "0 * 16-17 16 12 ? 2026"
+  hourly_pause:
+    default: PAUSED
+  daily_pause:
+    default: PAUSED
+  fast2h_pause:
+    default: PAUSED
+
+resources:
+  pipelines:
+    pipeline_hourly:
+      name: benchmarklabs-mysql-query-hourly-${var.suffix}
+      catalog: ${var.catalog}
+      schema: lakeflow_query_hourly
+      channel: CURRENT
+      serverless: true
+      continuous: false
+      tags: &tags_hourly
+        project: benchmarklabs
+        pilot: ${var.pilot}
+        method: lakeflow_query
+        cadence: hourly
+        compute: serverless
+      ingestion_definition:
+        connection_name: ${var.connection}
+        connector_type: QUERY_BASED
+        objects:
+          - table:
+              source_schema: benchmarklabs
+              source_table: orders
+              destination_catalog: ${var.catalog}
+              destination_schema: lakeflow_query_hourly
+              table_configuration:
+                query_based_connector_config:
+                  cursor_columns: [id]
+                scd_type: APPEND_ONLY
+
+    pipeline_daily:
+      name: benchmarklabs-mysql-query-daily-${var.suffix}
+      catalog: ${var.catalog}
+      schema: lakeflow_query_daily
+      channel: CURRENT
+      serverless: true
+      continuous: false
+      tags: &tags_daily
+        project: benchmarklabs
+        pilot: ${var.pilot}
+        method: lakeflow_query
+        cadence: daily
+        compute: serverless
+      ingestion_definition:
+        connection_name: ${var.connection}
+        connector_type: QUERY_BASED
+        objects:
+          - table:
+              source_schema: benchmarklabs
+              source_table: orders
+              destination_catalog: ${var.catalog}
+              destination_schema: lakeflow_query_daily
+              table_configuration:
+                query_based_connector_config:
+                  cursor_columns: [id]
+                scd_type: APPEND_ONLY
+
+    pipeline_fast2h:
+      name: benchmarklabs-mysql-query-fast2h-${var.suffix}
+      catalog: ${var.catalog}
+      schema: lakeflow_query_fast2h
+      channel: CURRENT
+      serverless: true
+      continuous: false
+      tags: &tags_fast2h
+        project: benchmarklabs
+        pilot: ${var.pilot}
+        method: lakeflow_query
+        cadence: fast2h
+        compute: serverless
+      ingestion_definition:
+        connection_name: ${var.connection}
+        connector_type: QUERY_BASED
+        objects:
+          - table:
+              source_schema: benchmarklabs
+              source_table: orders
+              destination_catalog: ${var.catalog}
+              destination_schema: lakeflow_query_fast2h
+              table_configuration:
+                query_based_connector_config:
+                  cursor_columns: [id]
+                scd_type: APPEND_ONLY
+
+  jobs:
+    job_hourly:
+      name: benchmarklabs-mysql-query-hourly-${var.suffix}
+      tags: *tags_hourly
+      max_concurrent_runs: 1
+      queue:
+        enabled: false
+      timeout_seconds: 900
+      schedule:
+        quartz_cron_expression: ${var.hourly_cron}
+        timezone_id: UTC
+        pause_status: ${var.hourly_pause}
+      tasks:
+        - task_key: ingest
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.pipeline_hourly.id}
+            full_refresh: false
+
+    job_daily:
+      name: benchmarklabs-mysql-query-daily-${var.suffix}
+      tags: *tags_daily
+      max_concurrent_runs: 1
+      queue:
+        enabled: false
+      timeout_seconds: 900
+      schedule:
+        quartz_cron_expression: ${var.daily_cron}
+        timezone_id: UTC
+        pause_status: ${var.daily_pause}
+      tasks:
+        - task_key: ingest
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.pipeline_daily.id}
+            full_refresh: false
+
+    job_fast2h:
+      name: benchmarklabs-mysql-query-fast2h-${var.suffix}
+      tags: *tags_fast2h
+      max_concurrent_runs: 1
+      queue:
+        enabled: false
+      timeout_seconds: 300
+      schedule:
+        quartz_cron_expression: ${var.fast2h_cron}
+        timezone_id: UTC
+        pause_status: ${var.fast2h_pause}
+      tasks:
+        - task_key: ingest
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.pipeline_fast2h.id}
+            full_refresh: false

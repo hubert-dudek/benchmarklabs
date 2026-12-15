@@ -1,0 +1,32 @@
+# Optional resource. The main bundle does not include this file by default.
+variables:
+  cdc_connection:
+    description: Existing MySQL connection with replication privileges
+
+resources:
+  pipelines:
+    pipeline_cdc:
+      name: benchmarklabs-mysql-cdc-manual-${var.suffix}
+      catalog: ${var.catalog}
+      schema: lakeflow_cdc_manual
+      channel: CURRENT
+      serverless: true
+      continuous: false
+      tags:
+        project: benchmarklabs
+        pilot: ${var.pilot}
+        method: lakeflow_cdc
+        cadence: manual
+        compute: serverless
+      ingestion_definition:
+        connection_name: ${var.cdc_connection}
+        connector_type: CDC
+        objects:
+          - table:
+              source_schema: benchmarklabs
+              source_table: orders
+              destination_catalog: ${var.catalog}
+              destination_schema: lakeflow_cdc_manual
+              destination_table: orders
+              table_configuration:
+                scd_type: SCD_TYPE_1
