@@ -29,12 +29,20 @@ Example task parameters for two hourly baselines follow.
 
 1. Seed each empty target using `phase=baseline`. Check the returned batch IDs and last ID against the source before measuring. Report initial copy time and cost separately.
 2. Change only `phase` to `measured` for subsequent runs. The optional `read_option` defaults to `query`. The alternative `dbtable` wraps the same filter as a subquery. Keep the choice fixed across cases.
-3. For daily and two-hour polling tests, repeat with fresh schemas ending in `_daily` and `_poll_2h`. Set the start, stop and cadence in the orchestrator. Each invocation runs once. Record actual poll times, skipped runs and empty polls. An hourly source only provides a few freshness observations over two hours.
+3. For daily and two-hour polling tests, repeat with fresh schemas ending in `_daily` and `_fast2h`. Schedule individual daily runs and use the bounded polling mode below for the two-hour case. Record actual poll times, skipped runs and empty polls. An hourly source only provides a few freshness observations over two hours.
 4. Tag jobs, serverless usage policies and classic clusters where supported with the case name. Keep a mapping of workspace, job and run IDs to cases. Reconcile job DBUs in `system.billing.usage` by workspace and job IDs, plus classic VM charges. Pipeline and warehouse filters alone omit job compute.
+
+## Bound the fast polling case
+
+For `jdbc_serverless_fast2h` and `jdbc_classic_fast2h`, run the baseline once as usual. Then launch one warm notebook task per schema with `phase=measured` and the same `window_start_utc` in the form `YYYY-MM-DDTHH:MM:00+00:00` or `YYYY-MM-DDTHH:MM:00Z`. Leave this widget empty for ordinary hourly and daily runs.
+
+The notebook can wait up to 15 minutes before the start. It schedules up to 120 sequential polls on UTC minute marks, skipping missed marks after startup or slow reads. It never starts a poll at or after the two-hour deadline. An in-flight query can finish later. Set an independent job timeout for stuck queries. A late invocation after the window returns zero polls. A measured fast case with a missing or invalid start fails before reading.
+
+The task prints each poll's JSON with its scheduled minute. Save the task output along with the compact exit summary of polls, skipped marks, empty polls, rows and aggregate read-and-merge time. Include warm idle time in billed compute.
 
 ## Read the evidence
 
-Each run returns JSON with UTC timestamps, old and new watermarks and per-batch counts, sums in cents and payload bytes. `jdbc_and_merge_seconds` covers reader setup through the merge. `to_merge_seconds` also includes initialization and the watermark lookup. Cleanup and validation are timed separately. Include scheduler delay, startup and teardown from job records when computing end-to-end time and cost.
+Each single run returns JSON with UTC timestamps, old and new watermarks and per-batch counts, sums in cents and payload bytes. `jdbc_and_merge_seconds` covers reader setup through the merge. `to_merge_seconds` also includes initialization and the watermark lookup. Cleanup and validation are timed separately. Include scheduler delay, startup and teardown from job records when computing end-to-end time and cost.
 
 The target's maximum ID is the cursor. A retry after commit reads only newer rows. If validation fails after commit, pause the job and inspect the Delta history and source before resuming. A retry cannot reconstruct a lost run report. Check the last batch against the source separately because a missing final batch can look like an empty poll.
 

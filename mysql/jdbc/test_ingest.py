@@ -1,4 +1,5 @@
 """Offline checks for ingest.py. Only Python's standard library is needed."""
+from datetime import datetime
 from pathlib import Path
 import sqlite3
 import unittest
@@ -170,6 +171,78 @@ class JdbcTest(unittest.TestCase):
         self.assertIsNone(self.spark.view)
         with self.assertRaisesRegex(RuntimeError, "Incomplete target history"):
             ingest(self.spark, self.utils, self.params | {"phase": "measured"})
+
+
+
+class WindowTest(unittest.TestCase):
+    def setUp(self):
+        self.params = dict(phase="measured", variant="classic", target_catalog="lab",
+                           target_schema="jdbc_classic_fast2h",
+                           window_start_utc="2030-01-01T00:00:00+00:00")
+        self.start = datetime.fromisoformat(self.params["window_start_utc"]).timestamp()
+        self.elapsed = 0
+        self.duration = 1
+        self.ticks = []
+        self.logs = []
+
+    def advance(self, seconds):
+        self.elapsed += seconds
+
+    def poll(self, spark, dbutils, params):
+        self.ticks.append(self.elapsed)
+        self.advance(self.duration)
+        return {"rows_loaded": 10000 if len(self.ticks) == 1 else 0,
+                "jdbc_and_merge_seconds": 0.125}
+
+    def execute(self, **changes):
+        return notebook["run_case"](
+            None, None, self.params | changes, clock=lambda: self.start + self.elapsed,
+            sleep=self.advance, poll=self.poll, log=self.logs.append
+        )
+
+    def test_whole_minutes_and_summary(self):
+        self.elapsed = -900
+        result = self.execute()
+        self.assertEqual(self.ticks, list(range(0, 7200, 60)))
+        self.assertEqual(result["skipped_ticks"], 0)
+        self.assertEqual(result["empty_polls"], 119)
+        self.assertEqual(result["rows_loaded"], 10000)
+        self.assertEqual(result["jdbc_and_merge_seconds"], 15)
+        self.assertEqual(len(self.logs), 120)
+        self.assertIn("01:59:00+00:00", self.logs[-1])
+
+    def test_late_start_and_slow_polls(self):
+        self.elapsed = 61
+        self.duration = 61
+        result = self.execute(window_start_utc="2030-01-01T00:00:00Z")
+        self.assertEqual(self.ticks, list(range(120, 7200, 120)))
+        self.assertEqual(result["polls"], 59)
+        self.assertEqual(result["skipped_ticks"], 61)
+
+    def test_expired_window_and_late_wakeup(self):
+        self.elapsed = 7200
+        self.assertEqual(self.execute()["polls"], 0)
+        self.elapsed = 7100
+        self.advance = lambda seconds: setattr(self, "elapsed", 7201)
+        self.assertEqual(self.execute()["polls"], 0)
+        self.assertEqual(self.ticks, [])
+
+    def test_invalid_or_too_early(self):
+        for stamp in ("", "2030-01-01", "2030-01-01T00:00:01Z", "2030-01-01T00:00:00-03:00",
+                      "2030-02-31T00:00:00+00:00"):
+            with self.assertRaises(ValueError):
+                self.execute(window_start_utc=stamp)
+        with self.assertRaises(ValueError):
+            self.execute(target_schema="jdbc_classic_daily")
+        self.elapsed = -901
+        with self.assertRaises(ValueError):
+            self.execute()
+        self.assertEqual(self.ticks, [])
+
+    def test_baseline_and_regular_single_run(self):
+        self.assertEqual(self.execute(phase="baseline")["rows_loaded"], 10000)
+        self.execute(target_schema="jdbc_classic_daily", window_start_utc="")
+        self.assertEqual(self.ticks, [0, 1])
 
 
 if __name__ == "__main__":

@@ -1,7 +1,8 @@
 # Databricks notebook source
 """Incremental, insert-only MySQL benchmark. Run as a single-writer notebook job."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
+import math
 import re
 import time
 import uuid
@@ -130,17 +131,75 @@ def ingest(spark, dbutils, p):
     return evidence
 
 
+
+def run_case(spark, dbutils, p, *, clock=time.time, sleep=time.sleep, poll=ingest, log=print):
+    """Run once, or poll in one warm task at UTC minute boundaries for two hours."""
+    stamp = p.get("window_start_utc", "")
+    if p["phase"] == "baseline":
+        return poll(spark, dbutils, p)
+    if not p["target_schema"].lower().endswith("_fast2h"):
+        if stamp:
+            raise ValueError("A polling window requires a dedicated _fast2h target")
+        return poll(spark, dbutils, p)
+    if p["phase"] != "measured" or not re.fullmatch(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:00(?:Z|\+00:00)", stamp
+    ):
+        raise ValueError("Measured _fast2h requires window_start_utc at an exact UTC minute")
+    start = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    end = start + timedelta(hours=2)
+    origin = start.timestamp()
+    current = clock()
+    if origin - current > 900:
+        raise ValueError("Start this job at most 15 minutes before its UTC window")
+    summary = {
+        "phase": "measured", "variant": p["variant"],
+        "target": f"{p['target_catalog']}.{p['target_schema']}.orders",
+        "window_start_utc": start.isoformat(), "window_end_utc": end.isoformat(),
+        "polls": 0, "empty_polls": 0, "rows_loaded": 0, "jdbc_and_merge_seconds": 0.0,
+    }
+    # Count from the scheduled start, never from the job launch or previous finish.
+    tick = max(0, math.ceil((current - origin) / 60))
+    while tick < 120:
+        due = origin + tick * 60
+        current = clock()
+        if current < due:
+            if due - current > 900:
+                raise RuntimeError("Unexpected clock shift while waiting for a poll")
+            sleep(due - current)
+            continue
+        if current >= end.timestamp():
+            break
+        if current >= due + 60:
+            tick = math.ceil((current - origin) / 60)
+            continue
+        scheduled = (start + timedelta(minutes=tick)).isoformat()
+        try:
+            report = poll(spark, dbutils, p)
+        except Exception:
+            log(json.dumps({"scheduled_utc": scheduled, "status": "failed"}))
+            raise
+        log(json.dumps({"scheduled_utc": scheduled, **report}, sort_keys=True))
+        summary["polls"] += 1
+        summary["empty_polls"] += int(report["rows_loaded"] == 0)
+        summary["rows_loaded"] += report["rows_loaded"]
+        summary["jdbc_and_merge_seconds"] += report["jdbc_and_merge_seconds"]
+        tick = max(tick + 1, math.ceil((clock() - origin) / 60))
+    summary["skipped_ticks"] = 120 - summary["polls"]
+    summary["jdbc_and_merge_seconds"] = round(summary["jdbc_and_merge_seconds"], 3)
+    return summary
+
+
 # COMMAND ----------
 
 for key, default in {
     "variant": "", "target_catalog": "", "target_schema": "", "phase": "",
-    "connection": "", "host": "", "read_option": "query"
+    "connection": "", "host": "", "read_option": "query", "window_start_utc": ""
 }.items():
     dbutils.widgets.text(key, default)
 
 params = {k: dbutils.widgets.get(k).strip() for k in (
-    "variant", "target_catalog", "target_schema", "phase", "connection", "host", "read_option"
+    "variant", "target_catalog", "target_schema", "phase", "connection", "host", "read_option", "window_start_utc"
 )}
-report = json.dumps(ingest(spark, dbutils, params), sort_keys=True)
+report = json.dumps(run_case(spark, dbutils, params), sort_keys=True)
 print(report)
 dbutils.notebook.exit(report)
