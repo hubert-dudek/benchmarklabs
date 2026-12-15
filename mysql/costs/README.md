@@ -4,6 +4,8 @@
 
 [Databricks and SQL metering](databricks.md) · [Snowflake](snowflake.md) · [Fivetran](fivetran.md) · [Price screenshots](#price-screenshots) · [Download the numbers](scenarios.csv)
 
+[Databricks billing check, 15 December](databricks-2026-12-15.md) · [Openflow cost breakdown](snowflake.md#why-openflow-costs-stay-high-with-daily-merges)
+
 The [pilot](../README.md) writes 10,000 unique order IDs each hour to Azure MySQL in East US. An hourly reader picks up 10,000 at a time. A daily reader must handle 240,000 at once. That changes both freshness and the number of times a warehouse can sit idle.
 
 Three details drive the comparison.

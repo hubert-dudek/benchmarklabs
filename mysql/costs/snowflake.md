@@ -8,6 +8,25 @@ The pilot asks two different questions. How much does a scheduled JDBC read cost
 
 The earlier planning note used AWS Oregon. The current model places Snowflake beside Azure Database for MySQL in **Azure East US (Virginia), Standard edition**. Oregon also lists Standard credits at $2, but its AWS Gen2 XS uses 1.35 credits/hour. The Azure Gen2 XS uses 1.25. Verify the actual account region, edition and warehouse generation before rating a run.
 
+## Why Openflow costs stay high with daily merges
+
+The connector reads the MySQL binary log continuously and writes changes to a journal. A separate warehouse periodically merges those changes into the destination tables. Changing the [merge schedule](https://docs.snowflake.com/en/user-guide/data-integration/openflow/connectors/mysql/setup) delays when readers see the rows. It leaves the capture runtime running.
+
+For one **dedicated Snowflake-managed deployment** in Azure East US, the [Openflow billing examples](https://docs.snowflake.com/en/user-guide/data-integration/openflow/cost-spcs) show a control node and one worker for an active Small S1 runtime. This scenario uses 720 hours, no scale-out, Standard credits at $2 and a Gen1 XS warehouse. Each Small node consumes 0.11 credits an hour, or $0.22 per hour and $5.28 per day.
+
+| Component | Purpose | Hourly merges, 30 days | Daily merges, 30 days |
+| --- | --- | ---: | ---: |
+| Control pool | Keeps the deployment available, 720 × $0.22 | $158.40 | $158.40 |
+| Runtime pool | Captures changes continuously, 720 × $0.22 | $158.40 | $158.40 |
+| XS warehouse | Applies changes, 720 × 2 min or 30 × 4 min at $2/h | $48.00 | $4.00 |
+| **Modeled compute** | **Both pools plus warehouse** | **$364.80** | **$320.80** |
+
+**Only $44 changes.** The pools account for 86.8% of the hourly case and 98.8% of the daily case. The $316.80 applies to the dedicated deployment as a whole. If the deployment already serves other connectors, measure the additional nodes and warehouse time this connector requires. Allocate shared control cost once.
+
+**Can the pools turn off?** Warehouse auto-suspend affects only the XS line. Suspending the runtime interrupts capture. If nothing else needs the runtime pool, it can scale to zero after ten minutes without demand. The control node remains at $158.40 per 30 days while the deployment exists. A scheduled stop also needs enough MySQL binlog retention for recovery, plus time to catch up. Measure this as a separate operating mode.
+
+The table covers compute only. Reconcile actual streaming, telemetry, storage, transfer and cloud services separately. For the [published node and warehouse rates](README.md#snowflake-on-azure), see the source screenshots.
+
 ## Reproduce the compute comparison
 
 Run these commands from `mysql/costs` with Python 3.9 or later. They calculate prices offline.
