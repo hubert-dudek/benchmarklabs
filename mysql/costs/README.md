@@ -2,6 +2,8 @@
 
 **15 December 2026 · USD · simulations before discounts and credits**
 
+**[Managed connectors only](managed.md)** · Lakeflow query and integrated CDC, Snowflake Openflow and Fivetran. Includes free tiers, a two-hour comparison and classic VM support for MySQL. The wider lab below also includes custom code.
+
 [Databricks and SQL metering](databricks.md) · [Snowflake](snowflake.md) · [Fivetran](fivetran.md) · [Price screenshots](#price-screenshots) · [Download the numbers](scenarios.csv)
 
 [Databricks billing check, 15 December](databricks-2026-12-15.md) · [Openflow cost breakdown](snowflake.md#why-openflow-costs-stay-high-with-daily-merges)
