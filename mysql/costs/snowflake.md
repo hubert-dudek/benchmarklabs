@@ -2,7 +2,7 @@
 
 **16 December 2026 · Simulation only.** No Snowflake ingestion run or invoice backs these numbers. The 10,000-row source batch supplies a validation target. Prices come from the public rate card. The billed minutes are assumptions.
 
-[Cost comparison and screenshot gallery](README.md) · [Calculator](cost_model.py) · [MySQL workload](../README.md) · [Setup observations](../preflight-results.md)
+[Openflow rate-card screenshots and checksums](evidence/2026-12-16/openflow/README.md) · [Cost comparison and screenshot gallery](README.md) · [Calculator](cost_model.py) · [MySQL workload](../README.md) · [Setup observations](../preflight-results.md)
 
 The pilot asks two different questions. How much does a scheduled JDBC read cost? How much does it cost to keep change capture running and publish the changes on a schedule? At one hourly batch of 10,000 new orders, the **30-day Gen1 XS compute projection is $48.00 for Snowpark JDBC and $364.80 for Openflow**. The $316.80 difference comes from two always-on Openflow pool nodes. It buys continuous capture, even between merges. A JDBC cursor on `id` works here because the [writer](../function/workload.js) only appends rows. It would miss updates and deletes to old IDs.
 
@@ -154,7 +154,19 @@ For the full comparison, use a separate persistent target for each method and ca
 - **Isolate the costs.** Use an [Openflow Snowflake deployment](https://docs.snowflake.com/en/user-guide/data-integration/openflow/about-spcs) in Azure East US and one [Small S1 runtime](https://docs.snowflake.com/en/user-guide/data-integration/openflow/connectors/cdc-runtime-sizing) with minimum and maximum nodes set to one for this scenario. Check sustained throughput and burst handling. Record the connector version and pool identities. The warehouse handles initial snapshots and incremental merges. Log them separately.
 - **Measure freshness and shutdown.** The connector's `Merge Task Schedule CRON` uses UTC. Record both capture and target visibility, plus any final drain interval. [Openflow compute](https://docs.snowflake.com/en/user-guide/data-integration/openflow/cost-spcs) bills by the second with a 60-second minimum. Runtime pools can take ten minutes to scale to zero. The control pool keeps running with all runtimes stopped while the deployment remains active. Export evidence and verify that charges for dedicated test resources stop after teardown.
 
-## Meter an Openflow trial
+## Test one incremental batch
+
+**Test protocol, 16 December 2026.** This isolates the incremental path for an append-only source. A single batch cannot establish the monthly bill, sustained throughput, delete handling or initial migration cost.
+
+1. Choose a future batch from the [writer schedule](../function/workload.js). Use a new destination schema, a dedicated XS warehouse with 60-second auto-suspend, and one Small S1 runtime with the minimum and maximum both set to one. Verify the source prerequisites and warehouse generation. Inventory any existing pools and overlapping workloads before provisioning.
+2. Follow [incremental replication without snapshots](https://docs.snowflake.com/en/user-guide/data-integration/openflow/connectors/mysql/incremental-replication). Before adding the table, select `incremental` and check that the starting binlog position is `Latest`. Include only the benchmark schema’s `orders` table. Leave the table regex empty. Record when capture becomes ready, before the next transaction. If a snapshot runs, count and price it separately.
+3. Save the source commit time and the first time a reader can see the complete batch in the target, both in UTC. The writer sets `load_log.finished_utc` before commit. If exact commit time is unavailable, label this timestamp a proxy. Report the polling interval and any extra compute it used.
+4. Run [the same checks](openflow-check.sql) on MySQL and Snowflake for the chosen batch. Expect 10,000 distinct IDs in the scheduled range, 9,600,000 payload bytes and 499,895,000 cents. Compare per-ID payload digests privately to verify random payloads. Retain the aggregate results, the batch number and the number of digest mismatches. Verify there was no backfill.
+5. Record the last merge, warehouse suspension, runtime stop and deployment shutdown. Capture the connector version and configuration before teardown. For shared infrastructure, leave other workloads untouched and disclose which charges cannot be isolated. Repeat the [metering queries](openflow-metering.sql) after the reporting delay. A missing meter remains pending.
+
+Keep raw evidence private. For publication use screenshots of the runtime size and node limits, merge schedule, warehouse generation and auto-suspend, batch results, and hourly metering rows. Exclude credentials, hostnames, identifiers, payment details and source payloads. Label list prices, measured credits, free coverage and actual cash separately.
+
+## Meter an Openflow run
 
 [Openflow trial access](https://docs.snowflake.com/en/user-guide/data-integration/openflow/setup-openflow-roles-login) requires enablement by the account team. Confirm outbound connectivity to MySQL and the source prerequisites before provisioning a deployment. The model stays provisional until a test delivers verified rows and its meters have settled.
 

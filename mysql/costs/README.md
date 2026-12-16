@@ -132,6 +132,8 @@ Compare annual list spend to the applicable band, then check the $12,000 minimum
 
 ### Snowflake on Azure
 
+[Openflow price evidence](evidence/2026-12-16/openflow/README.md) · Nine source extracts with page numbers, checksums and reproduction details. [One-batch test protocol](snowflake.md#test-one-incremental-batch) · [Validation SQL](openflow-check.sql) · [Cost reconciliation SQL](openflow-metering.sql)
+
 The [Snowflake Service Consumption Table](https://www.snowflake.com/legal-files/CreditConsumptionTable.pdf) used here took effect on 10 December 2026.
 
 #### [Azure East US credit price, table 2(a)](https://www.snowflake.com/legal-files/CreditConsumptionTable.pdf#page=5)

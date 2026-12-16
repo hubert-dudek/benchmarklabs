@@ -1,0 +1,103 @@
+{
+  "source_url": "https://www.snowflake.com/legal-files/CreditConsumptionTable.pdf",
+  "title": "Snowflake Service Consumption Table",
+  "effective_date": "2026-12-10",
+  "retrieved_date": "2026-12-16",
+  "source_bytes": 886725,
+  "source_sha256": "e5792727891782abd5555121f155fe59defecba9879d87190916c8599773cf65",
+  "renderer": "Poppler pdftoppm 26.11.0",
+  "dpi": 216,
+  "coordinate_system": "Pixels from the top left of each rendered page, page numbers begin at 1",
+  "captures": [
+    {
+      "name": "p01-effective-date.png",
+      "bytes": 26259,
+      "sha256": "2e80c9c730b12d49fd2c2566303d4d59536189f02d10b1530e39ecd3ece65799",
+      "page": 1,
+      "x": 120,
+      "y": 27,
+      "width": 1596,
+      "height": 204
+    },
+    {
+      "name": "p01-openflow-minimum.png",
+      "bytes": 13850,
+      "sha256": "e6069a9769781b1413ed8dd6c07627fc5d3b2aff98c5189e3952110d323dcf44",
+      "page": 1,
+      "x": 246,
+      "y": 815,
+      "width": 1431,
+      "height": 36
+    },
+    {
+      "name": "p02-warehouse-rates.png",
+      "bytes": 66797,
+      "sha256": "724a7b1cc503be7b7c89936608a2927591b3e651efd675e3d7fa0d2a1853127d",
+      "page": 2,
+      "x": 120,
+      "y": 414,
+      "width": 1596,
+      "height": 465
+    },
+    {
+      "name": "p02-openflow-pools.png",
+      "bytes": 72478,
+      "sha256": "77a0dd33ae65f3b98e20715423be8599fb21c781875a5610fc2905f0e84a3865",
+      "page": 2,
+      "x": 120,
+      "y": 1644,
+      "width": 1596,
+      "height": 468
+    },
+    {
+      "name": "p03-openflow-deployments.png",
+      "bytes": 37765,
+      "sha256": "2b34738d366a5d01eab310f95f9680232ff373cb57d317e0c7c29991abf30be0",
+      "page": 3,
+      "x": 120,
+      "y": 1941,
+      "width": 1596,
+      "height": 225
+    },
+    {
+      "name": "p05-editions.png",
+      "bytes": 38596,
+      "sha256": "ce495b9a701ae6362f881c9193ff9ae8c296d692a3675469d5c212f250dc19ef",
+      "page": 5,
+      "x": 120,
+      "y": 33,
+      "width": 1596,
+      "height": 258
+    },
+    {
+      "name": "p05-east-us-row.png",
+      "bytes": 37046,
+      "sha256": "a51ba52c29a2f0c0e2c45a3681be5e98232253b9b0f8c54daa75baebc650e7b0",
+      "page": 5,
+      "x": 120,
+      "y": 1932,
+      "width": 1596,
+      "height": 171
+    },
+    {
+      "name": "p17-service-header.png",
+      "bytes": 37747,
+      "sha256": "8690b8ac648a037524264d6b37f31dbfedc3c7d3f18288656adb88dd7df0e87a",
+      "page": 17,
+      "x": 120,
+      "y": 42,
+      "width": 1596,
+      "height": 273
+    },
+    {
+      "name": "p17-service-rates.png",
+      "bytes": 59718,
+      "sha256": "7ac8928691f8876f5846f9e225ece706f41ff729f5d808d334cb1f502f8762bd",
+      "page": 17,
+      "x": 120,
+      "y": 1107,
+      "width": 1596,
+      "height": 285
+    }
+  ]
+}
