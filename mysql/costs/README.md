@@ -17,14 +17,18 @@ In **22 matched hours**, the Lakeflow query pipeline used 3.66218092 free DBUs. 
 | Hourly delivery | Evidence for compute | 72 h total | Service, 30 days | Compute, 30 days | Total, 30 days | Monthly with commitment |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | Lakeflow query | 22 hours, hypothetical paid rate | $4.19 | — | $41.95 | **$41.95** | — |
-| Lakeflow CDC | Scheduled model only | $60.48 | — | $604.80 | **$604.80** | — |
+| Lakeflow CDC, scheduled hourly | [Model only](databricks.md#scheduled-mysql-cdc), gross before shared allowance | $60.48 | — | $604.80 | **$604.80** | — |
 | Snowflake Openflow | Continuous capture and hourly merge model only | $36.48 | $316.80 | $48.00 | **$364.80** | — |
 | Fivetran Standard | 22 hours, five-minute SQL idle timeout | $381.70 | $1,195.59 | $203.08 | **$1,398.67** | $1,338.89 |
 | Fivetran Enterprise | Same warehouse sample | $501.70 | $1,594.13 | $203.08 | **$1,797.21** | $1,717.50 |
 
-Lakeflow’s actual connector SKU was free. The paid sensitivity uses $0.35/DBU. The [full sample](databricks-2026-12-16.md) includes one more Lakeflow run, for 23 successes and 3.82344985 free DBUs. That changes the paid estimate to **$41.89 per month**. Fivetran’s SQL sample excludes the hour when metadata syncs shared the warehouse. Its [service quotes](fivetran.md) assume all new IDs are chargeable. A modeled 5% annual commitment reduces only the service fee. Trial coverage, cash charges and final target counts remain unverified.
+**How to read the CDC figure.** [Scheduled MySQL extraction](https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/mysql-integrated-pipeline) runs for at least 10 minutes per update. The model assumes two additional minutes and 12 DBUs/hour. That gives 720 × 12/60 × 12 × $0.35 = **$604.80 gross**. Neither assumption has been verified on a completed scheduled run. At 6 DBUs/hour the same schedule would cost $302.40 gross. The [shared allowance](databricks.md#apply-the-lakeflow-allowance-once) of 100 DBUs per workspace per day ($35 at $0.35/DBU) can bring the original model to **$0 additional connector spend** if 57.6 DBUs remain available each day.
 
-Billing records in this extract end at 15:00 UTC on 16 December. [Daily and fast runs](databricks-2026-12-16.md#activity-awaiting-billing) after that are pending. Scheduled CDC uses an assumed 12-minute update. Openflow assumes two Small nodes for continuous capture and a Gen1 XS for two billed minutes per hourly merge. No Openflow batch had been ingested.
+**Measured continuous CDC.** The [two-hour run](cdc-2026-12-16.md) delivered two new 10,000-row batches. The final target held **260,000 distinct IDs**, including 240,000 from before the window. The two write-to-Delta intervals were 29.771 and 30.203 seconds. The run stopped as scheduled. Its timed charge is pending.
+
+Lakeflow query’s actual connector SKU was free. The paid sensitivity uses $0.35/DBU. The [full sample](databricks-2026-12-16.md) includes one more Lakeflow run, for 23 successes and 3.82344985 free DBUs. That changes the paid estimate to **$41.89 per month**. Fivetran’s SQL sample excludes the hour when metadata syncs shared the warehouse. Its [service quotes](fivetran.md) assume all new IDs are chargeable. A modeled 5% annual commitment reduces only the service fee. Trial coverage, cash charges and final target counts remain unverified.
+
+Billing records in this extract end at 15:00 UTC on 16 December. [Daily and fast runs](databricks-2026-12-16.md#activity-awaiting-billing) after that are pending. Openflow assumes two Small nodes for continuous capture and a Gen1 XS for two billed minutes per hourly merge. No Openflow batch had been ingested.
 
 ## What service and compute mean
 
@@ -112,7 +116,7 @@ The serverless API allows one minute. The UI minimum is five minutes. Pro and cl
 
 #### [Managed connectors in Oregon](https://www.databricks.com/product/pricing/lakeflow-connect)
 
-The 100 free DBUs per day are shared across the workspace. The matched hourly sample implies about 4 DBUs/day. The original model assumed 6. The extract shows the free SKU for this pilot.
+The allowance is 100 free DBUs per workspace per day ($35 at $0.35/DBU), [shared across eligible managed sources](https://www.databricks.com/product/data-engineering/lakeflow-connect). It offsets usage and has no cash value. The matched hourly sample implies about 4 DBUs/day. The original model assumed 6. The extract shows the free SKU for this pilot.
 
 ![Managed connectors in Oregon](evidence/2026-12-15/lakeflow-oregon.jpg)
 

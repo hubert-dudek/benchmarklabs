@@ -2,6 +2,8 @@
 
 **16 December 2026 · USD** · [Billing evidence](databricks-2026-12-16.md) · [Measured compute](measured-2026-12-16.csv) · [Hourly projections](calibrated-2026-12-16.csv) · [Price screenshots](README.md#price-screenshots)
 
+[Continuous CDC audit](cdc-2026-12-16.md) · 20,000 new orders, 260,000 verified distinct IDs, timed usage pending.
+
 [Managed pilot checkpoint](managed-2026-12-16.md) · Hourly sync times and source metrics.
 
 [15 December billing check](databricks-2026-12-15.md) · Posted usage, Lakeflow query runs and a comparison with warehouse events. The timed loads were still awaiting billing at the check.
@@ -18,7 +20,7 @@ The [posted meters](usage-2026-12-16.csv) cover 23 hourly intervals from 15 Dece
 
 The free Lakeflow SKU has no paid rate in the extract. Its gross scenarios apply $0.35 per DBU. Destination SQL uses the joined $0.70 per DBU, including idle time. Add a single [service quote](fivetran.md) to compare Fivetran at an equivalent volume. With Standard at 7.2 million MAR, $1,195.59 plus SQL gives **$1,398.67** per month or **$1,338.89** with a modeled 5% service commitment.
 
-The [latest check](databricks-2026-12-16.md) includes setup, integrated CDC pilot activity, an earlier TLS test and the writer separately. Usage from 15:00–17:00 UTC is pending. No daily or fast compute was extrapolated from operational logs.
+The [latest check](databricks-2026-12-16.md) includes setup, earlier CDC activity, a separate TLS test and the writer. Its CDC records end at 12:00 UTC, before the continuous test. Usage from 15:00–17:00 UTC is pending. No daily or fast compute was extrapolated from operational logs.
 
 ## Original simulation
 
@@ -49,17 +51,33 @@ These figures show **gross cost before allowances, credits or negotiated discoun
 
 ### Scheduled MySQL CDC
 
+**$604.80 is the gross 30-day model for 720 triggered updates.** The [two-hour continuous run](cdc-2026-12-16.md) used a different operating mode. It verified incremental delivery, but its timed billing records are still pending.
+
 [Integrated CDC](https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/mysql-integrated-pipeline) reads the binary log, then applies the changes. Scheduled extraction runs for at least 10 minutes. We assume extraction finishes at the minimum and allow another 2 minutes for application. Both phases use an illustrative 12 DBUs/hour. There are no separate start and stop jobs in this scenario.
 
 - **One update** uses 12 × 12/60 = 2.4 DBUs and costs $0.84 at $0.35/DBU.
 - **Hourly** costs 720 × $0.84 = $604.80 in 30 days.
 - **Daily** costs 30 × $0.84 = $25.20. The daily batch has 24 times as many new IDs. At the assumed rate each extra minute per daily update adds $2.10 over the month.
 
-Compare the two schedules using actual pipeline DBUs, elapsed extraction and application time, and the last visible source commit. The two-hour continuous example below uses a different schedule and includes controller jobs.
+The extra two minutes and 12 DBUs/hour remain unverified. At 6 DBUs/hour for the same 12 minutes, hourly delivery costs $302.40 gross for 30 days. At 12 DBUs/hour for 15 minutes it costs $756.00 gross. Compare completed scheduled updates using actual pipeline DBUs, extraction and application time, and the last visible source commit. The two-hour continuous example below uses a different schedule and includes controller jobs.
 
 ### Apply the Lakeflow allowance once
 
-[Managed connectors](https://www.databricks.com/product/pricing/lakeflow-connect) receive 100 free DBUs per workspace each day. The original hourly query scenario uses 6 DBUs per full day. The matched sample projects to about 4 DBUs/day. The daily query uses 0.50. Scheduled CDC uses 57.6 DBUs per day for hourly delivery or 2.4 for daily delivery. If the allowance remains available, **eligible ingestion compute can cost $0** for each scenario. Other connectors in the workspace share the allowance. Inspect the free and paid usage lines for each day, including [pipeline maintenance](https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/monitor-costs). Keep controller jobs and destination SQL outside this allowance.
+[Managed connectors](https://www.databricks.com/product/pricing/lakeflow-connect) receive 100 free DBUs per workspace per day ($35 at $0.35/DBU). [Eligible managed sources](https://www.databricks.com/product/data-engineering/lakeflow-connect) share this usage allowance. It has no cash value. The original hourly query model uses 6 DBUs/day. The matched sample projects to about 4 DBUs/day. The daily query model uses 0.50 DBU. Scheduled CDC uses 57.6 DBUs/day for hourly delivery or 2.4 for daily delivery.
+
+For each day let `A` be the workspace allowance, `B` other eligible usage and `C` eligible usage from the connector, all in DBUs. At a single $0.35 rate, the extra cost is the difference between the workspace bills with and without this connector.
+
+```text
+incremental USD/day = 0.35 × (max(0, B + C − A) − max(0, B − A))
+```
+
+| Other eligible DBUs per day | Hourly CDC, additional paid DBUs/day | Additional USD/day | Additional USD, 30 equal days |
+| ---: | ---: | ---: | ---: |
+| 0 | 0 | $0.00 | $0.00 |
+| 80 | 37.6 | $13.16 | $394.80 |
+| Entire allowance already used | 57.6 | $20.16 | $604.80 |
+
+These examples hold usage constant. Sum daily results when other workloads vary. Include eligible [pipeline maintenance](https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/monitor-costs) once. When free and paid SKUs have already posted, use the actual free and paid quantities directly. An additional allowance deduction would count the benefit twice. Keep controller jobs and destination SQL separate.
 
 ## How often does the SQL warehouse start?
 
@@ -89,7 +107,7 @@ The source still commits hourly, so 120 scheduled polls give at most two new bat
 | Lakeflow query | 60 starts × 0.25 DBU × $0.35, with 60 skipped while busy | $5.25 |
 | Lakeflow integrated CDC | (2 h × 12 DBU/h + 0.30 DBU for controllers) × $0.35 | $8.51 |
 
-The [continuous CDC example](../lakeflow/examples/continuous-cdc/README.md) uses separate controller jobs. If the workspace allowance covers the 24 eligible CDC DBUs, the modeled controller charge is $0.105 before rounding. This pilot compares continuous CDC only in the fast window. [Integrated MySQL CDC](https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/mysql-integrated-pipeline) also supports scheduled updates. Continuous mode is in Beta.
+The [observed CDC run](cdc-2026-12-16.md) lasted 2 h 0 min 49 s according to the UI. The two new batches reached Delta in approximately 30 seconds from their source write timestamps. The $8.51 figure above is a simulation. The [continuous CDC example](../lakeflow/examples/continuous-cdc/README.md) uses separate controller jobs. If the workspace allowance covers the 24 eligible CDC DBUs, the modeled controller charge is $0.105 before rounding. This pilot compares continuous CDC only in the fast window. [Integrated MySQL CDC](https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/mysql-integrated-pipeline) also supports scheduled updates. Continuous mode is in Beta.
 
 ## Reproduce the estimates and reconcile the bill
 
