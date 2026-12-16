@@ -1,0 +1,4 @@
+slice,include_in_match,hours,lakeflow_dbu,sql_dbu
+first,yes,1,0.15418593,0.42127222
+normal,yes,21,3.50799499,8.44313111
+midnight,no,1,0.16126893,0.79687556

@@ -1,20 +1,30 @@
 # What does it cost to ingest 10,000 MySQL orders an hour?
 
-**16 December 2026 · USD · simulations before discounts and credits**
+**16 December 2026 · USD** · [Billing evidence](databricks-2026-12-16.md) · [Measured compute](measured-2026-12-16.csv) · [Paid estimates](calibrated-2026-12-16.csv)
 
 **[Managed connectors](managed.md)** · Lakeflow query and integrated CDC, Snowflake Openflow and Fivetran. The comparison covers free tiers, a two-hour window and classic VM support for Lakeflow.
 
-[Databricks and SQL metering](databricks.md) · [Snowflake](snowflake.md) · [Fivetran](fivetran.md) · [Price screenshots](#price-screenshots) · [Download the numbers](scenarios.csv)
+[Databricks and SQL metering](databricks.md) · [Snowflake](snowflake.md) · [Fivetran](fivetran.md) · [Price screenshots](#price-screenshots) · [Baseline assumptions](cost_model.py)
 
 [Databricks billing check, 15 December](databricks-2026-12-15.md) · [Openflow cost breakdown](snowflake.md#why-openflow-costs-stay-high-with-daily-merges)
 
 The [pilot](../README.md) writes 10,000 unique order IDs each hour to Azure MySQL in East US. Hourly delivery publishes 10,000 new orders at a time. Daily delivery groups 240,000. These schedules affect freshness, warehouse idle time and the cost of each load.
 
-Three details drive the comparison.
+## Hourly costs using the available evidence
 
-- **Warehouse idle time.** On a dedicated Databricks SQL Serverless warehouse, reducing idle time from five minutes to one saves $134.40 over 720 hourly wakes. That is more than the $59.78 monthly saving from a modeled Fivetran Standard commitment.
-- **Merge duration.** The daily Openflow model allows four billed minutes per merge. That costs $4 over 30 days on Azure Gen1 XS. Each additional minute per daily merge adds $1 to the monthly warehouse estimate.
-- **Continuous capture.** The Openflow model keeps a control node and one Small worker running between merges. Together they cost $316.80 over 30 days. Changing the merge frequency affects only the warehouse line.
+In **22 matched hours**, the Lakeflow query pipeline used 3.66218092 free DBUs. The Fivetran destination used 8.86440333 SQL DBUs costing $6.205083 at list. The measurement covers **compute**. The estimates below add the cost of one connector where applicable and assume 720,000 new IDs in 72 hours or 7.2 million in a 30-day month.
+
+| Hourly delivery | Evidence for compute | 72 h total | Service, 30 days | Compute, 30 days | Total, 30 days | Monthly with commitment |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Lakeflow query | 22 hours, hypothetical paid rate | $4.19 | — | $41.95 | **$41.95** | — |
+| Lakeflow CDC | Scheduled model only | $60.48 | — | $604.80 | **$604.80** | — |
+| Snowflake Openflow | Continuous capture and hourly merge model only | $36.48 | $316.80 | $48.00 | **$364.80** | — |
+| Fivetran Standard | 22 hours, five-minute SQL idle timeout | $381.70 | $1,195.59 | $203.08 | **$1,398.67** | $1,338.89 |
+| Fivetran Enterprise | Same warehouse sample | $501.70 | $1,594.13 | $203.08 | **$1,797.21** | $1,717.50 |
+
+Lakeflow’s actual connector SKU was free. The paid sensitivity uses $0.35/DBU. The [full sample](databricks-2026-12-16.md) includes one more Lakeflow run, for 23 successes and 3.82344985 free DBUs. That changes the paid estimate to **$41.89 per month**. Fivetran’s SQL sample excludes the hour when metadata syncs shared the warehouse. Its [service quotes](fivetran.md) assume all new IDs are chargeable. A modeled 5% annual commitment reduces only the service fee. Trial coverage, cash charges and final target counts remain unverified.
+
+Billing records in this extract end at 15:00 UTC on 16 December. [Daily and fast runs](databricks-2026-12-16.md#activity-awaiting-billing) after that are pending. Scheduled CDC uses an assumed 12-minute update. Openflow assumes two Small nodes for continuous capture and a Gen1 XS for two billed minutes per hourly merge. No Openflow batch had been ingested.
 
 ## What service and compute mean
 
@@ -26,7 +36,9 @@ These columns split the bill by component. Each charge appears once. A dash mean
 | Snowflake Openflow | Control and runtime pool nodes, billed in credits | XS warehouse used for merges |
 | Fivetran to Databricks | One connector billed on monthly active rows (MAR) | Destination SQL Serverless 2X-Small warehouse |
 
-## Cost at the same row volume
+## Original model at the same row volume
+
+The [baseline simulation](scenarios.csv) keeps its original assumptions for reproducibility. Here Lakeflow query uses 0.25 DBU per hourly update and Fivetran SQL uses 36 seconds of work plus one idle minute. The headline table above replaces those assumptions with the actual hourly DBUs. Use one scenario per comparison.
 
 Each row is a separate deployment. The short case assumes 720,000 new IDs in one billing month. The 30-day case has 7.2 million. Both start with an empty source and assume all new IDs are chargeable for the paid Fivetran comparison. **Per million** uses the unrounded 72-hour total divided by 0.72. Round only for display. Reprice Fivetran at the larger volume instead of multiplying its fee by ten.
 
@@ -47,7 +59,7 @@ The [scheduled CDC model](databricks.md#scheduled-mysql-cdc) assumes 12 minutes 
 
 The month assumes one minute of Databricks SQL auto-stop per independent wake and Gen1 XS for Snowflake. The [five-minute case](scenarios-5min.csv) reflects the pilot warehouse setting. Neither case includes the shared source, writer, storage, network transfer, setup, failed runs, retries, or separately metered services such as streaming and telemetry. The AWS destination and the Azure source can incur cross-cloud charges.
 
-### Two ways to reduce the Fivetran bill
+### Commitment and idle time in the original model
 
 The [estimator](https://fivetran.com/pricing-estimator) supplied the connector fee. The one-minute scenario adds 36 seconds of assumed SQL work per hourly sync or two minutes per daily sync. For 720 hourly runs, SQL alone is 720 × 96 seconds ÷ 3,600 × $2.80 = $53.76. Fivetran does not issue a stop command in this model. The destination warehouse times itself out after the last statement.
 
@@ -56,24 +68,26 @@ The [estimator](https://fivetran.com/pricing-estimator) supplied the connector f
 | Standard | $14,347.08 | $717.35 | $13,629.73 | $1,189.57 | $1,140.01 |
 | Enterprise | $19,129.56 | $956.48 | $18,173.08 | $1,568.18 | $1,518.62 |
 
-These are monthly equivalents at constant volume. Only the connector is discounted. Check the term and $12,000 minimum against actual usage. For smaller workloads Fivetran can be inexpensive, especially with the [Free plan](https://www.fivetran.com/pricing/free-plan). The destination still bills for compute.
+These are monthly equivalents at constant volume with one modeled idle minute. The hourly commitment totals at observed usage are $1,338.89 for Standard and $1,717.50 for Enterprise. Only the connector is discounted. Check the term and $12,000 minimum against actual usage. For smaller workloads Fivetran can be inexpensive, especially with the [Free plan](https://www.fivetran.com/pricing/free-plan). The destination still bills for compute.
 
 ### What the pilot actually established
 
-The first committed batch contained 10,000 IDs, 499,895,000 cents and 9,600,000 payload bytes. Fivetran reported a 36-second sync. [Warehouse events](databricks-2026-12-15.md) show that the first SQL session lasted 379 seconds, including idle time. By the [16 December checkpoint](managed-2026-12-16.md), Fivetran reported 19 consecutive hourly syncs of 10,000 rows each. The combined result still needs a distinct-ID check.
+The first committed batch contained 10,000 IDs, 499,895,000 cents and 9,600,000 payload bytes. Fivetran reported a 36-second sync. [Warehouse events](databricks-2026-12-15.md) show that the first SQL session lasted 379 seconds, including idle time. By the [16 December checkpoint](managed-2026-12-16.md), Fivetran reported 19 consecutive hourly syncs of 10,000 rows each. The [later check](databricks-2026-12-16.md) covers 22 clean hourly writes and one write in a shared SQL hour. The combined result still needs a distinct-ID check.
 
 Reconcile each platform against its usage records after shutdown. Start with [Databricks billing SQL](databricks.md), [Snowflake meters](snowflake.md) and [Fivetran usage](fivetran.md). Keep billing periods, backfill, free allowances and the time to make new data visible separate. Compare continuous CDC with an equivalent freshness target. The two-hour fast-poll scenario is covered separately in the guides.
 
 ## Reproduce the tables
 
-Run from `mysql/costs` with Python 3.9 or later. These commands read constants locally and make no cloud calls.
+Run from `mysql/costs` with Python 3.9 or later. The first two commands use the [anonymized usage extract](usage-2026-12-16.csv) and [verified run counts](samples-2026-12-16.csv). The remaining model commands reproduce the original assumptions. All run offline.
 
 ```sh
+python calibrate.py usage-2026-12-16.csv --samples samples-2026-12-16.csv > measured-2026-12-16.csv
+python calibrate.py usage-2026-12-16.csv --samples samples-2026-12-16.csv --hourly > calibrated-2026-12-16.csv
 python cost_model.py > scenarios.csv
 python cost_model.py --idle-minutes 5 > scenarios-5min.csv
 python cost_model.py --curves > fivetran-quotes.csv
 python cost_model.py --openflow-warehouse > openflow-warehouse.csv
-python -m unittest -v test_cost_model
+python -m unittest -v test_calibrate test_cost_model
 ```
 
 [Model inputs](cost_model.py) · [Tests](test_cost_model.py) · [Table versus estimator](fivetran-quotes.csv) · [Openflow merge warehouse costs](openflow-warehouse.csv)
@@ -98,7 +112,7 @@ The serverless API allows one minute. The UI minimum is five minutes. Pro and cl
 
 #### [Managed connectors in Oregon](https://www.databricks.com/product/pricing/lakeflow-connect)
 
-The 100 free DBUs per day are shared across the workspace. The modeled hourly query uses 6 DBUs per day, so the eligible net charge could be zero.
+The 100 free DBUs per day are shared across the workspace. The matched hourly sample implies about 4 DBUs/day. The original model assumed 6. The extract shows the free SKU for this pilot.
 
 ![Managed connectors in Oregon](evidence/2026-12-15/lakeflow-oregon.jpg)
 

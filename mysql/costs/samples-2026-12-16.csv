@@ -1,0 +1,9 @@
+workspace_id,resource_id,cadence,method,verified_runs,free_rate_usd,warehouse_seconds
+workspace_A,meter_1,continuous2h,lakeflow_cdc,,,
+workspace_A,meter_2,daily,fivetran_sql,,,
+workspace_A,meter_3,daily,lakeflow_query,,,
+workspace_A,meter_4,fast2h,fivetran_sql,,,
+workspace_A,meter_5,fast2h,lakeflow_query,,,
+workspace_A,meter_6,hourly,fivetran_sql,22,,7973.354
+workspace_A,meter_7,hourly,lakeflow_query,23,0.35,
+workspace_A,meter_9,tls,lakeflow_cdc,,,

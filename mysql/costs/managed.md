@@ -1,12 +1,30 @@
 # Managed MySQL ingestion costs
 
-**16 December 2026 · Simulations in USD** · [Price screenshots](README.md#price-screenshots) · [Billing evidence](databricks-2026-12-15.md) · [Model inputs](cost_model.py) · [Scenario data](scenarios.csv)
+**16 December 2026 · USD** · [Billing evidence](databricks-2026-12-16.md) · [Matched estimates](calibrated-2026-12-16.csv) · [Original simulation](scenarios.csv) · [Price screenshots](README.md#price-screenshots)
 
 The [writer](../function/workload.js) appends 10,000 orders an hour to Azure MySQL in East US. Lakeflow Connect and Fivetran deliver to Databricks on AWS in Oregon. Openflow delivers to Snowflake Standard in Azure East US. Each row represents an independent deployment. Cross-cloud transfer can affect the real bill.
 
 All four options provide the ingestion logic. You configure access, tables and schedules. The [Openflow MySQL setup](https://docs.snowflake.com/en/user-guide/data-integration/openflow/connectors/mysql/setup) also requires uploading a MariaDB driver. Calling the entire comparison “driverless” would hide that step.
 
-## Hourly or daily delivery
+## Hourly delivery across the same 22 hours
+
+The Lakeflow query pipeline used **3.66218092 free DBUs** in 22 matched hours. The Fivetran destination used **8.86440333 SQL DBUs**, or **$6.205083** at list. The pilot used a five-minute SQL idle timeout. One additional hour included platform metadata activity, so both sides exclude it here. [Billing evidence and run counts](databricks-2026-12-16.md) cover the full sample, setup, mixed activity and the remaining billing gap.
+
+The estimates below assume 720,000 new IDs in 72 hours or 7.2 million in 30 days. Each row represents a separate deployment. Lakeflow’s paid case applies a hypothetical $0.35/DBU to measured free usage. Fivetran combines the [service quote](fivetran.md) for each volume with measured warehouse compute per run. These figures exclude trial credits and any invoice adjustments.
+
+| Hourly scenario | Service, 72 h | Compute, 72 h | Total, 72 h | Per million IDs | Service, 30 days | Compute, 30 days | Total, 30 days | Monthly with commitment |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Lakeflow query, paid sensitivity | — | $4.19 | $4.19 | $5.83 | — | $41.95 | **$41.95** | — |
+| Fivetran Standard | $361.39 | $20.31 | $381.70 | $530.14 | $1,195.59 | $203.08 | **$1,398.67** | $1,338.89 |
+| Fivetran Enterprise | $481.39 | $20.31 | $501.70 | $696.80 | $1,594.13 | $203.08 | **$1,797.21** | $1,717.50 |
+
+Lakeflow’s full 23-run sample used **3.82344985 free DBUs**, or **$0** on that SKU. At the same assumed paid rate, all 23 runs project to **$41.89** for 30 days. The [matched and full estimates](calibrated-2026-12-16.csv) are alternatives. Commitment assumes a 5% service discount over 12 equal months. It leaves destination compute unchanged.
+
+The posted records end at 15:00 UTC on 16 December, two hours before the cutoff. [Daily and fast activity](databricks-2026-12-16.md#activity-awaiting-billing) still lacks priced timed samples. Scheduled CDC and Openflow remain modeled.
+
+## Original hourly and daily simulation
+
+The [baseline model](cost_model.py) below uses assumed compute for every path. It keeps one SQL idle minute for the lower-cost scenario. See [five-minute baseline](scenarios-5min.csv) for the pilot setting. Compare these scenarios independently of the meter-based estimates above.
 
 Over 72 hours the writer adds 720,000 unique IDs. Over 30 days it adds 7.2 million. Both scenarios assume one billing month apiece. All prices below precede free usage and discounts. Service and compute cover 72 hours. The last dollar column reprices the full month.
 
@@ -27,11 +45,13 @@ Over 72 hours the writer adds 720,000 unique IDs. Over 30 days it adds 7.2 milli
 
 - **Lakeflow query.** The pipeline reads IDs above the previous cursor. This works because the writer commits in ID order. It misses corrections and deletes on old IDs. At [Oregon rates](https://www.databricks.com/product/pricing/lakeflow-connect), 24 × 0.25 DBU uses 6 DBUs per day, versus 0.50 DBU for one daily run. The [workspace allowance](https://www.databricks.com/product/data-engineering/lakeflow-connect) is 100 DBUs a day shared across eligible sources. Either schedule can therefore cost **$0 for connector processing** if the allowance remains available.
 - **Lakeflow CDC.** [Scheduled MySQL extraction](https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/mysql-integrated-pipeline) takes at least 10 minutes. Assume 2 more minutes to apply changes, with 12 DBUs/hour throughout. At $0.35/DBU that costs **$0.84 per update**. Each extra minute adds $0.07. Hourly delivery uses 57.6 DBUs per day and daily delivery uses 2.4. Both draw on the same workspace allowance as Lakeflow query. These are estimates. Time application separately for the larger daily batch.
-- **Openflow.** Two Small nodes × 720 hours × 0.11 credits/hour × $2 = **$316.80** for continuous capture and control. The Gen1 XS warehouse adds $48 for 720 two-minute merges or $4 for 30 four-minute merges. [Pool and warehouse calculations](snowflake.md#why-openflow-costs-stay-high-with-daily-merges) explain why reducing merge frequency saves $44. The [Snowflake setup notes](snowflake.md) record `MINIMAL` binlog row metadata. Verify `FULL` and the connector’s TLS requirements before testing. Use the [Openflow metering queries](openflow-metering.sql) to separate pool credits, warehouse usage and trial coverage.
+- **Openflow.** Two Small nodes × 720 hours × 0.11 credits/hour × $2 = **$316.80** for continuous capture and control. The Gen1 XS warehouse adds $48 for 720 two-minute merges or $4 for 30 four-minute merges. [Pool and warehouse calculations](snowflake.md#why-openflow-costs-stay-high-with-daily-merges) explain why reducing merge frequency saves $44. [Source checks](snowflake.md#openflow-cdc-prerequisites) verified `binlog_row_metadata=FULL` and `require_secure_transport=ON`. Use the Gen1 MySQL connector on a Gen2 runtime to preserve binlog TLS. Openflow has yet to ingest a batch. Use the [Openflow metering queries](openflow-metering.sql) to separate pool credits, warehouse usage and trial coverage.
 - **Fivetran.** The [Free plan](https://www.fivetran.com/pricing/free-plan) can suit smaller datasets with up to 500,000 monthly active rows (MAR) across the account. Both scenarios exceed that cap. The [paid quotes](fivetran.md) price the full incremental volume. At 7.2 million MAR, Standard costs $1,195.59 before SQL. A 5% annual commitment reduces the monthly equivalent by $59.78 at constant volume. SQL stays separate.
 - **Destination SQL.** Databricks controls the [warehouse timeout](https://docs.databricks.com/aws/en/compute/sql-warehouse/create). The one-minute model uses the serverless warehouse API. The pilot used five minutes. At $2.80/hour, 720 hourly wakes × (36 + 60) seconds cost $53.76 versus $188.16 at five idle minutes. The 36-second sync is a proxy for SQL work. The daily model assumes two minutes of work plus one idle minute.
 
 ## Two hours of frequent ingestion
+
+This is the original assumption set. The [first hour observed](databricks-2026-12-16.md#activity-awaiting-billing) had 53 successful Lakeflow query runs and seven skipped starts. The Fivetran target had a 240,000-row catch-up MERGE and a 10,000-row INSERT. Only the new batch belongs in a latency comparison.
 
 Assume two new batches, 20,000 distinct IDs, no backlog and 120 possible one-minute ticks. These scenarios use different scheduling mechanisms. Validate commit-to-target latency before treating them as equivalent. Net prices assume sufficient unused Lakeflow allowance.
 
@@ -57,12 +77,10 @@ Openflow keeps both nodes and the merge warehouse active throughout the window. 
 
 **Classic cost** = billable pipeline DBUs × applicable SKU rate + VM runtime + disks. Record actual node counts and uptime, including startup, and match the pipeline ID to [billing records](https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/monitor-costs). A connector allowance cannot pay the cloud provider’s VM bill. The Lakeflow numbers above assume serverless. No classic Lakeflow pipeline bill was available. See [classic infrastructure responsibilities](https://learn.microsoft.com/en-us/azure/databricks/ldp/concepts/serverless-vs-classic-compute).
 
-## What we measured
+## Evidence and scope
 
-[16 December checkpoint](managed-2026-12-16.md) · 19 consecutive Fivetran loads, source activity and separate metadata syncs. The hourly connector reported 190,000 loaded rows and a 33-second median sync.
+The [earlier sync checkpoint](managed-2026-12-16.md) covers 19 consecutive hourly Fivetran deliveries and a 33-second median sync. The first 10,000 orders reached both Databricks targets. Fivetran finished about 222 seconds after the source commit. Lakeflow query ran for 72.547 seconds and finished 240.312 seconds after commit.
 
-The first 10,000 orders reached both Databricks targets. Fivetran reported a 36-second sync, with about 222 seconds from source commit to completion. Lakeflow query ran for 72.547 seconds and finished 240.312 seconds after commit. There is no measured Openflow or integrated CDC result here.
+The [latest billing check](databricks-2026-12-16.md) replaces elapsed-time estimates for posted hours. It includes a separate CDC pilot and source writer. The CDC records cannot establish a full continuous two-hour cost. The [15 December check](databricks-2026-12-15.md) covers setup already included in the later snapshot.
 
-At 20:43 CET on 15 December, Databricks had posted **3.735581 DBUs × $0.70 = $2.614907** for three Fivetran destination warehouses during setup and **4.536135 free DBUs** for Lakeflow query. The last matching interval in the [billing snapshot](databricks-2026-12-15.md) ended before the first batch. Four later SQL sessions imply about $1.13 from elapsed time. Replace that estimate when metering arrives to avoid counting the same sessions twice.
-
-To reproduce the scheduled table, run `python cost_model.py` in this directory. Use `--idle-minutes 5` for the pilot timeout. The [Databricks](databricks.md), [Snowflake](snowflake.md) and [Fivetran](fivetran.md) notes cover the fast window and assumptions. The simulations exclude source and writer costs, storage, transfer, setup, retries, trial credits and additional metered services such as streaming and telemetry.
+[Reproduce the billing estimates](databricks-2026-12-16.md#reproduce-the-numbers) or run `python cost_model.py` for the original scheduled table. Use `--idle-minutes 5` for the original pilot timeout. [Databricks](databricks.md), [Snowflake](snowflake.md) and [Fivetran](fivetran.md) explain the assumptions. The comparison excludes source and writer costs, storage, transfer, setup, retries, trial credits and additional meters such as streaming and telemetry.

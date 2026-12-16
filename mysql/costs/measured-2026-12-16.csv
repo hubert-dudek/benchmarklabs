@@ -1,0 +1,15 @@
+resource,method,cadence,phase,first_utc,last_utc,rows_n,retractions,restatements,net_dbu,free_dbu,metered_list_usd,free_rate_usd,paid_equiv_usd,sql_2xs_equiv_hours,warehouse_seconds,verified_runs,status,paid_usd_per_run,paid_compute_72h_usd,paid_compute_30d_usd
+meter_1,lakeflow_cdc,continuous2h,pilot,2026-12-15T15:00:00Z,2026-12-16T12:00:00Z,11,0,0,3.07447765,3.07447765,0.00000000,,,,,,observed_only,,,
+meter_2,fivetran_sql,daily,setup,2026-12-15T15:00:00Z,2026-12-15T16:00:00Z,1,0,0,0.89927000,0.00000000,0.62948900,,,0.22481750,,,observed_only,,,
+meter_2,fivetran_sql,daily,mixed,2026-12-16T00:00:00Z,2026-12-16T01:00:00Z,1,0,0,0.39895444,0.00000000,0.27926800,,,0.09973861,,,observed_only,,,
+meter_3,lakeflow_query,daily,setup,2026-12-15T15:00:00Z,2026-12-15T16:00:00Z,2,0,0,0.15009906,0.15009906,0.00000000,,,,,,observed_only,,,
+meter_4,fivetran_sql,fast2h,setup,2026-12-15T15:00:00Z,2026-12-15T16:00:00Z,1,0,0,0.92151444,0.00000000,0.64506000,,,0.23037861,,,observed_only,,,
+meter_4,fivetran_sql,fast2h,mixed,2026-12-16T00:00:00Z,2026-12-16T01:00:00Z,1,0,0,0.39872444,0.00000000,0.27910700,,,0.09968111,,,observed_only,,,
+meter_5,lakeflow_query,fast2h,setup,2026-12-15T15:00:00Z,2026-12-15T16:00:00Z,2,0,0,0.15290078,0.15290078,0.00000000,,,,,,observed_only,,,
+meter_6,fivetran_sql,hourly,setup,2026-12-14T17:00:00Z,2026-12-15T16:00:00Z,4,0,0,1.91479667,0.00000000,1.34035800,,,0.47869917,,,observed_only,,,
+meter_6,fivetran_sql,hourly,timed,2026-12-15T16:00:00Z,2026-12-16T15:00:00Z,22,0,0,8.86440333,0.00000000,6.20508300,,6.20508300,2.21610083,7973.35400000,22,projected,0.28204923,20.30754436,203.07544364
+meter_6,fivetran_sql,hourly,mixed,2026-12-16T00:00:00Z,2026-12-16T01:00:00Z,1,0,0,0.79687556,0.00000000,0.55781300,,,0.19921889,,,observed_only,,,
+meter_7,lakeflow_query,hourly,setup,2026-12-14T21:00:00Z,2026-12-15T16:00:00Z,45,0,0,4.53613535,4.53613535,0.00000000,,,,,,observed_only,,,
+meter_7,lakeflow_query,hourly,timed,2026-12-15T16:00:00Z,2026-12-16T15:00:00Z,46,0,0,3.82344985,3.82344985,0.00000000,0.35000000,1.33820745,,,23,projected,0.05818293,4.18917114,41.89171140
+meter_8,writer,source,pilot,2026-12-15T17:00:00Z,2026-12-16T15:00:00Z,22,0,0,0.11288655,0.00000000,0.03950900,,,,,,observed_only,,,
+meter_9,lakeflow_cdc,tls,setup,2026-12-15T15:00:00Z,2026-12-16T11:00:00Z,7,0,0,1.44909669,1.44909669,0.00000000,,,,,,observed_only,,,

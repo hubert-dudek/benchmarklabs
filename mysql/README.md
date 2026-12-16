@@ -2,7 +2,7 @@
 
 This pilot measures cost and freshness for an append-only workload. Lakeflow Connect and Fivetran load Databricks on AWS in Oregon. Snowflake Openflow targets Azure East US. The workload does not test updates or deletes.
 
-See the [ingestion cost comparison](costs/README.md) for modeled hourly and daily costs, public price screenshots, billing queries and a reproducible Python calculator.
+The [16 December billing check](costs/databricks-2026-12-16.md) compares 22 matched hours. Lakeflow query used 3.66218092 free DBUs and the Fivetran destination used $6.205083 of SQL at list. The [managed ingestion comparison](costs/README.md) separates measured compute, paid service estimates and modeled CDC and Openflow costs. Later daily and fast usage is pending.
 
 ## Source
 
@@ -18,6 +18,6 @@ Use `load_log.finished_utc` as a pre-commit proxy. Record the first Delta versio
 
 ## Cost
 
-Run [cost.sql](cost.sql) per dedicated Databricks resource and [openflow-metering.sql](costs/openflow-metering.sql) for Snowflake after billing settles. Missing rows or prices are unknown. For Lakeflow on classic compute, add VM and disk costs to the pipeline DBUs. For Fivetran, include destination warehouse cost plus the production quote for monthly active rows, separate from trial charges. At this rate a 30-day month has 7.2 million new keys. Report shared source and generator charges separately. Exclude network charges consistently. Do not extrapolate trial discounts.
+Use [cost.sql](cost.sql) with the private resource mapping for the AWS snapshot. Adjust the dates and phase boundaries for another window. Use [openflow-metering.sql](costs/openflow-metering.sql) after Snowflake billing settles. Missing rows or prices are unknown. For Lakeflow on classic compute, add VM and disk costs to the pipeline DBUs. For Fivetran, include destination warehouse cost plus the production quote for monthly active rows, separate from trial charges. At this rate a 30-day month has 7.2 million new keys. Report shared source and generator charges separately. Exclude network charges consistently. Do not extrapolate trial discounts.
 
 Export evidence before removing dedicated infrastructure. After capture, stop continuous pipelines, pause schedules and Fivetran connections, suspend dedicated warehouses and disable the timer. Verify termination of any dedicated Openflow deployment after the final drain. Preserve the [reusable storage stack](../infra/aws/README.md) and any shared Unity Catalog objects. See [preflight results](preflight-results.md) for the setup observations and price assumptions.

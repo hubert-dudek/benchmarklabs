@@ -1,10 +1,26 @@
 # Databricks costs for MySQL ingestion
 
-**16 December 2026 · USD simulations** · [Price screenshots](README.md) · [Cost model](cost_model.py) · [Pilot setup](../README.md)
+**16 December 2026 · USD** · [Billing evidence](databricks-2026-12-16.md) · [Measured compute](measured-2026-12-16.csv) · [Hourly projections](calibrated-2026-12-16.csv) · [Price screenshots](README.md#price-screenshots)
 
 [Managed pilot checkpoint](managed-2026-12-16.md) · Hourly sync times and source metrics.
 
 [15 December billing check](databricks-2026-12-15.md) · Posted usage, Lakeflow query runs and a comparison with warehouse events. The timed loads were still awaiting billing at the check.
+
+## Hourly usage through 16 December 15:00 UTC
+
+The [posted meters](usage-2026-12-16.csv) cover 23 hourly intervals from 15 December 16:00 UTC. The 16 December 00:00–01:00 interval contained additional metadata syncs on SQL. Remove it from both sides to compare **22 matched hours**. The second Lakeflow row below shows how much that exclusion changes the result.
+
+| Compute | Successful runs or verified target writes | DBUs | List amount for sample | Projected gross compute, 72 h | Projected gross compute, 30 days |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Lakeflow query, matched | 22 | 3.66218092 | $0 free | $4.19 | $41.95 |
+| Lakeflow query, all hours | 23 | 3.82344985 | $0 free | $4.19 | $41.89 |
+| Fivetran destination SQL, matched | 22 | 8.86440333 | $6.205083 | $20.31 | $203.08 |
+
+The free Lakeflow SKU has no paid rate in the extract. Its gross scenarios apply $0.35 per DBU. Destination SQL uses the joined $0.70 per DBU, including idle time. Add a single [service quote](fivetran.md) to compare Fivetran at an equivalent volume. With Standard at 7.2 million MAR, $1,195.59 plus SQL gives **$1,398.67** per month or **$1,338.89** with a modeled 5% service commitment.
+
+The [latest check](databricks-2026-12-16.md) includes setup, integrated CDC pilot activity, an earlier TLS test and the writer separately. Usage from 15:00–17:00 UTC is pending. No daily or fast compute was extrapolated from operational logs.
+
+## Original simulation
 
 A Fivetran sync that takes 36 seconds can keep a Databricks SQL warehouse running for more than five minutes. For 720 separate hourly syncs, reducing the assumed idle timeout from five minutes to one cuts modeled SQL spend by **$134.40 per month**. Fivetran charges separately for the data it moves.
 
@@ -43,11 +59,13 @@ Compare the two schedules using actual pipeline DBUs, elapsed extraction and app
 
 ### Apply the Lakeflow allowance once
 
-[Managed connectors](https://www.databricks.com/product/pricing/lakeflow-connect) receive 100 free DBUs per workspace each day. The hourly query scenario uses 6 DBUs per full day. The daily query uses 0.50. Scheduled CDC uses 57.6 DBUs per day for hourly delivery or 2.4 for daily delivery. If the allowance remains available, **eligible ingestion compute can cost $0** for each scenario. Other connectors in the workspace share the allowance. Inspect the free and paid usage lines for each day, including [pipeline maintenance](https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/monitor-costs). Keep controller jobs and destination SQL outside this allowance.
+[Managed connectors](https://www.databricks.com/product/pricing/lakeflow-connect) receive 100 free DBUs per workspace each day. The original hourly query scenario uses 6 DBUs per full day. The matched sample projects to about 4 DBUs/day. The daily query uses 0.50. Scheduled CDC uses 57.6 DBUs per day for hourly delivery or 2.4 for daily delivery. If the allowance remains available, **eligible ingestion compute can cost $0** for each scenario. Other connectors in the workspace share the allowance. Inspect the free and paid usage lines for each day, including [pipeline maintenance](https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/monitor-costs). Keep controller jobs and destination SQL outside this allowance.
 
 ## How often does the SQL warehouse start?
 
 The preflight used a five-minute idle timeout. Databricks documents a [five-minute UI minimum and a one-minute API minimum](https://docs.databricks.com/aws/en/compute/sql-warehouse/create) for serverless SQL. The model defaults to `auto_stop_mins=1` for a lower-cost scenario. This setting is a simulation input. The warehouse configuration was not changed for this calculation.
+
+The 22 measured warehouse intervals averaged 362.425 seconds including idle. The table below preserves the earlier timing assumptions.
 
 Assume that each sync wakes a stopped, single-cluster warehouse. The first hourly sync lasted 36 seconds in Fivetran history. Use that time as a proxy for active SQL time. Daily syncs assume two minutes of work. For independent sessions, calculate `number of starts × (active seconds + idle seconds) × $2.80 / 3,600`.
 
@@ -64,7 +82,7 @@ Multiple queries can share a running warehouse. If polls overlap or keep the war
 
 ## Two hours of frequent ingestion
 
-The source still commits hourly, so 120 scheduled polls give at most two new batches when both commits arrive on time. Check any earlier backlog separately. These examples apply to the fast window alone.
+The source still commits hourly, so 120 scheduled polls give at most two new batches when both commits arrive on time. Check any earlier backlog separately. These examples apply to the fast window alone. In the [first observed hour](databricks-2026-12-16.md#activity-awaiting-billing) there were 53 successful query runs and seven skipped starts. The Fivetran target also received 240,000 catch-up rows ahead of 10,000 incremental rows.
 
 | Path | Assumed activity | Gross USD |
 | --- | --- | ---: |
@@ -75,7 +93,7 @@ The [continuous CDC example](../lakeflow/examples/continuous-cdc/README.md) uses
 
 ## Reproduce the estimates and reconcile the bill
 
-From this directory, run the following commands offline. The script prints the hourly and daily scenarios. The two-hour examples above use their own assumptions.
+Follow the [snapshot instructions](databricks-2026-12-16.md#reproduce-the-numbers) to reproduce the matched figures. For the original hourly and daily scenarios, run these commands offline. The two-hour examples above use their own assumptions.
 
 ```sh
 python cost_model.py
@@ -84,44 +102,7 @@ python -m unittest -v test_cost_model
 ```
 
 1. Record each workspace, job, run, pipeline or warehouse ID privately. Capture the region, tier, instance type, performance mode, UTC boundaries, retries, actual rows and final shutdown. Check counts with [check.sql](../check.sql).
-2. Use [cost.sql](../cost.sql) for a dedicated AWS warehouse or pipeline. For job compute, use the query below. Run once per dedicated resource. Supply `AWS` or `AZURE` for `cloud`, and `job`, `pipeline` or `warehouse` for `resource_kind`. Supply IDs as strings. Use the actual controller job IDs for CDC overhead.
+2. Use [cost.sql](../cost.sql) to map the AWS resources in a single pass. Supply string parameters for the workspace, pipelines, warehouses and jobs. Each usage record goes to the first mapped resource in that order. The dated snapshot uses fixed UTC phase boundaries. Update them before analyzing a later period.
 3. Match [billable usage](https://docs.databricks.com/aws/en/admin/system-tables/billing) to the [effective list price](https://docs.databricks.com/aws/en/admin/system-tables/pricing) at the time of use. Keep all signed corrections and aggregate by unit and SKU. The query prices DBUs only. A free-tier SKU, an absent row and a missing price have different meanings.
 
-```sql
-SET TIME ZONE 'UTC';
-
-WITH usage_rows AS (
-  SELECT u.record_id, u.usage_date, u.cloud, u.sku_name, u.usage_unit,
-         u.usage_metadata.job_run_id AS job_run_id, u.usage_quantity,
-         u.usage_start_time, u.usage_end_time
-  FROM system.billing.usage AS u
-  WHERE u.workspace_id = :workspace_id AND u.cloud = :cloud
-    AND u.usage_unit = 'DBU'
-    AND u.usage_start_time < CAST(:end_utc AS TIMESTAMP)
-    AND u.usage_end_time > CAST(:start_utc AS TIMESTAMP)
-    AND CASE :resource_kind
-          WHEN 'job' THEN u.usage_metadata.job_id
-          WHEN 'pipeline' THEN u.usage_metadata.dlt_pipeline_id
-          WHEN 'warehouse' THEN u.usage_metadata.warehouse_id
-        END = :resource_id
-), priced AS (
-  SELECT u.*, p.pricing.effective_list.default AS usd_per_dbu
-  FROM usage_rows AS u
-  LEFT JOIN system.billing.list_prices AS p
-    ON u.cloud = p.cloud AND u.sku_name = p.sku_name
-   AND u.usage_unit = p.usage_unit AND p.currency_code = 'USD'
-   AND u.usage_start_time >= p.price_start_time
-   AND (p.price_end_time IS NULL OR u.usage_start_time < p.price_end_time)
-)
-SELECT usage_date, cloud, sku_name, job_run_id,
-       MIN(usage_start_time) AS first_usage, MAX(usage_end_time) AS last_usage,
-       SUM(usage_quantity) AS dbu,
-       COUNT_IF(usd_per_dbu IS NULL) AS missing_prices,
-       CASE WHEN COUNT_IF(usd_per_dbu IS NULL) = 0
-            THEN SUM(usage_quantity * usd_per_dbu) END AS effective_list_usd
-FROM priced
-GROUP BY usage_date, cloud, sku_name, job_run_id
-ORDER BY usage_date, sku_name, job_run_id;
-```
-
-The overlap filter includes entire boundary records. Inspect them before allocating shared hours. Match by `record_id` if two resource filters overlap, so the same usage is charged once. Review any non-DBU meters separately. Avoid adding raw milliseconds to their DBU equivalents. If a price is missing or billing has yet to arrive, mark the result pending. For [managed connectors running on classic compute](managed.md#can-lakeflow-use-vms-in-our-cloud-account), add infrastructure costs once and reconcile actual discounts, credits and cash with the invoice. Preserve raw exports privately and publish only redacted totals.
+The overlap filter keeps whole boundary records in a separate partial group. Keep mixed activity separate. A missing or ambiguous price match gets a blank rate. Review any non-DBU meters separately. Avoid adding raw milliseconds to their DBU equivalents. If a price is missing or billing has yet to arrive, mark the result pending. For [managed connectors running on classic compute](managed.md#can-lakeflow-use-vms-in-our-cloud-account), add infrastructure costs once and reconcile actual discounts, credits and cash with the invoice. Preserve raw exports privately and publish only redacted totals.
