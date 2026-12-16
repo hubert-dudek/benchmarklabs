@@ -1,6 +1,6 @@
 # Azure MySQL to Snowflake in East US
 
-**15 December 2026 · Simulation only.** No Snowflake ingestion run or invoice backs these numbers. The 10,000-row source batch supplies a validation target. Prices come from the public rate card. The billed minutes are assumptions.
+**16 December 2026 · Simulation only.** No Snowflake ingestion run or invoice backs these numbers. The 10,000-row source batch supplies a validation target. Prices come from the public rate card. The billed minutes are assumptions.
 
 [Cost comparison and screenshot gallery](README.md) · [Calculator](cost_model.py) · [MySQL workload](../README.md) · [Setup observations](../preflight-results.md)
 
@@ -150,9 +150,17 @@ For the full comparison, use a separate persistent target for each method and ca
 
 - **Use TLS throughout.** The [MySQL connector](https://docs.snowflake.com/en/user-guide/data-integration/openflow/connectors/mysql/about) supports Azure Database for MySQL 8.4. At review time the Gen2 MySQL connector is in public preview and lacks binlog TLS. Select a [Gen1 connector on a Gen2 runtime](https://docs.snowflake.com/en/user-guide/data-integration/openflow/gen2/openflow-generations). The XS warehouse generation is a separate choice.
 - **Check both connections.** Follow [MySQL setup](https://docs.snowflake.com/en/user-guide/data-integration/openflow/connectors/mysql/setup) for the MariaDB JDBC driver and full certificate verification on snapshots. Separately set the Gen1 `CaptureChangeMySQL` processor to **Verify Identity** with a trusted CA. Recheck after upgrades. Use a separate TLS-only user with `REPLICATION SLAVE`, `REPLICATION CLIENT` and `SELECT` restricted to the test table. Restrict network access to the source endpoint.
-- **Verify the binary log.** Check binary logging, `ROW` format, `FULL` row image, `FULL` row metadata and an empty `binlog_row_value_options`. The pilot reported `MINIMAL` metadata. Azure requires a support request for the change. Verify the effective value before testing. Retain the binlog beyond the longest pause. Snowflake recommends at least 72 hours. The preflight recorded 604,800 seconds (seven days).
+- **Verify the binary log.** Check binary logging, `ROW` format, `FULL` row image, `FULL` row metadata and an empty `binlog_row_value_options`. The pilot reported `MINIMAL` metadata. [Azure added self-service configuration in March 2026](https://learn.microsoft.com/en-us/azure/mysql/release-notes/release-notes-2026#march-2026). Check whether the parameter is writable on the server and verify the effective value before testing. Retain the binlog beyond the longest pause. Snowflake recommends at least 72 hours. The preflight recorded 604,800 seconds (seven days).
 - **Isolate the costs.** Use an [Openflow Snowflake deployment](https://docs.snowflake.com/en/user-guide/data-integration/openflow/about-spcs) in Azure East US and one [Small S1 runtime](https://docs.snowflake.com/en/user-guide/data-integration/openflow/connectors/cdc-runtime-sizing) with minimum and maximum nodes set to one for this scenario. Check sustained throughput and burst handling. Record the connector version and pool identities. The warehouse handles initial snapshots and incremental merges. Log them separately.
 - **Measure freshness and shutdown.** The connector's `Merge Task Schedule CRON` uses UTC. Record both capture and target visibility, plus any final drain interval. [Openflow compute](https://docs.snowflake.com/en/user-guide/data-integration/openflow/cost-spcs) bills by the second with a 60-second minimum. Runtime pools can take ten minutes to scale to zero. The control pool keeps running with all runtimes stopped while the deployment remains active. Export evidence and verify that charges for dedicated test resources stop after teardown.
+
+## Meter an Openflow trial
+
+[Openflow trial access](https://docs.snowflake.com/en/user-guide/data-integration/openflow/setup-openflow-roles-login) requires enablement by the account team. Confirm outbound connectivity to MySQL and the source prerequisites before provisioning a deployment. The model stays provisional until a test delivers verified rows and its meters have settled.
+
+Run [openflow-metering.sql](openflow-metering.sql) for a dedicated deployment and merge warehouse. Save the UTC start and end, pool and warehouse IDs, rows captured and merged, and the time the last target row became visible. Include startup, idle and shutdown. Classify the initial snapshot and incremental work separately where the meters allow it. Report any hour spanning both phases as shared.
+
+For a trial, report measured pool and warehouse credits, their list-price equivalent, other services, and any paid amount separately. With organization billing access, `BALANCE_SOURCE` in daily currency usage identifies the amount covered by free usage. The [remaining balance](https://docs.snowflake.com/en/sql-reference/organization-usage/remaining_balance_daily) is a contract-wide end-of-day amount in currency. Other activity can change it. A zero cash bill alone cannot establish the cost of the connector.
 
 ## Evidence queries
 

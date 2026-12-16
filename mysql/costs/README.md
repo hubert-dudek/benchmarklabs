@@ -1,6 +1,6 @@
 # What does it cost to ingest 10,000 MySQL orders an hour?
 
-**15 December 2026 · USD · simulations before discounts and credits**
+**16 December 2026 · USD · simulations before discounts and credits**
 
 **[Managed connectors only](managed.md)** · Lakeflow query and integrated CDC, Snowflake Openflow and Fivetran. Includes free tiers, a two-hour comparison and classic VM support for MySQL. The wider lab below also includes custom code.
 
@@ -22,7 +22,7 @@ These columns split the bill by component. Each charge appears once. A dash mean
 
 | Ingestion path | Service | Compute |
 | --- | --- | --- |
-| Lakeflow Connect query or Spark JDBC serverless | — | Bundled serverless Databricks units (DBUs), including infrastructure |
+| Lakeflow Connect query, integrated CDC or Spark JDBC serverless | — | Bundled serverless Databricks units (DBUs), including infrastructure |
 | Spark JDBC classic on Azure | Databricks Jobs DBUs | Linux virtual machines for the driver and two workers |
 | Snowflake Openflow | Control and runtime pool nodes, billed in credits | XS warehouse used for merges |
 | Snowpark JDBC | — | XS warehouse for direct MySQL reads and writes |
@@ -36,6 +36,8 @@ Each row is a separate deployment. The short case assumes 720,000 new IDs in one
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | Lakeflow query | Hourly | — | $6.30 | $6.30 | $8.75 | $63.00 |
 | Lakeflow query | Daily | — | $0.53 | $0.53 | $0.73 | $5.25 |
+| Lakeflow CDC | Hourly | — | $60.48 | $60.48 | $84.00 | $604.80 |
+| Lakeflow CDC | Daily | — | $2.52 | $2.52 | $3.50 | $25.20 |
 | JDBC serverless | Hourly | — | $25.20 | $25.20 | $35.00 | $252.00 |
 | JDBC serverless | Daily | — | $1.58 | $1.58 | $2.19 | $15.75 |
 | JDBC classic | Hourly | $3.78 | $3.02 | $6.80 | $9.45 | $68.04 |
@@ -48,6 +50,8 @@ Each row is a separate deployment. The short case assumes 720,000 new IDs in one
 | Fivetran Standard | Daily | $361.39 | $0.42 | $361.81 | $502.51 | $1,199.79 |
 | Fivetran Enterprise | Hourly | $481.39 | $5.38 | $486.77 | $676.06 | $1,647.89 |
 | Fivetran Enterprise | Daily | $481.39 | $0.42 | $481.81 | $669.18 | $1,598.33 |
+
+The [scheduled CDC model](databricks.md#scheduled-mysql-cdc) assumes 12 minutes at 12 DBUs/hour for either batch size. The monthly figures exclude the shared Lakeflow allowance.
 
 The month assumes one minute of Databricks SQL auto-stop per independent wake and Gen1 XS for Snowflake. The [five-minute case](scenarios-5min.csv) reflects the pilot warehouse setting. Neither case includes the shared source, writer, storage, network transfer, setup, failed runs, retries, or separately metered services such as streaming and telemetry. The AWS destination and the Azure source can incur cross-cloud charges. The Azure VM rates and runtime allowances remain estimates.
 

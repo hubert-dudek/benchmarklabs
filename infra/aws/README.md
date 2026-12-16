@@ -1,6 +1,14 @@
 # Reusable S3 storage for Databricks on AWS
 
-This CloudFormation template is for a new, private bucket in the AWS account that pays for storage. The Databricks workspace may belong to a different AWS account. The template targets the commercial AWS partition. It has been checked offline and has not been deployed.
+This CloudFormation template is for a new, private bucket in the AWS account that pays for storage. The Databricks workspace may belong to a different AWS account. The template targets the commercial AWS partition.
+
+## Pilot storage check, 16 December 2026
+
+The pilot uses a Unity Catalog external location backed by a cross-account IAM role in `us-west-2`. The catalog has its own managed storage prefix. This setup does not require a DBFS mount.
+
+CloudFormation reported `UPDATE_COMPLETE` with trust configured. A read-only S3 inventory under the pilot catalog’s Unity Catalog prefix found 585 objects totaling 30,997,306 bytes across five table directories and two volume directories. This confirms that the pilot uses the bucket. Object counts include metadata and do not give row counts. The check does not establish a workspace-wide storage default or attribute every writer.
+
+For per-table attribution, compare the catalog’s managed location and each target’s reported storage path with the expected prefix. Keep private bucket names and account identifiers out of published results.
 
 ## Setup
 

@@ -1,6 +1,6 @@
 # Databricks costs for MySQL ingestion
 
-**15 December 2026 · USD simulations** · [Price screenshots](README.md) · [Cost model](cost_model.py) · [Pilot setup](../README.md)
+**16 December 2026 · USD simulations** · [Price screenshots](README.md) · [Cost model](cost_model.py) · [Pilot setup](../README.md)
 
 [16 December Azure classic check](azure-classic-2026-12-16.md) · Scheduled run outcomes and partial Azure charges in EUR. [Managed pilot checkpoint](managed-2026-12-16.md) · Hourly sync times and source metrics.
 
@@ -18,6 +18,8 @@ A **Databricks unit (DBU)** measures processing power consumed. The bill depends
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | Lakeflow query | Hourly | — | $6.30 | $6.30 | $8.75 | $63.00 |
 | Lakeflow query | Daily | — | $0.53 | $0.53 | $0.73 | $5.25 |
+| Lakeflow CDC | Hourly | — | $60.48 | $60.48 | $84.00 | $604.80 |
+| Lakeflow CDC | Daily | — | $2.52 | $2.52 | $3.50 | $25.20 |
 | Spark JDBC serverless | Hourly | — | $25.20 | $25.20 | $35.00 | $252.00 |
 | Spark JDBC serverless | Daily | — | $1.58 | $1.58 | $2.19 | $15.75 |
 | Spark JDBC classic | Hourly | $3.78 | $3.02 | $6.80 | $9.45 | $68.04 |
@@ -38,9 +40,19 @@ Azure East US identifies the **MySQL source**. Verify the Azure Databricks works
 
 The hourly classic calculation uses 72 × 3 × 7/60 = 25.2 node-hours. The service fee is 25.2 × 0.50 × $0.30 = $3.78. The VMs add 25.2 × $0.12 = $3.024. A different startup time changes both amounts.
 
+### Scheduled MySQL CDC
+
+[Integrated CDC](https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/mysql-integrated-pipeline) reads the binary log, then applies the changes. Scheduled extraction runs for at least 10 minutes. We assume extraction finishes at the minimum and allow another 2 minutes for application. Both phases use an illustrative 12 DBUs/hour. There are no separate start and stop jobs in this scenario.
+
+- **One update** uses 12 × 12/60 = 2.4 DBUs and costs $0.84 at $0.35/DBU.
+- **Hourly** costs 720 × $0.84 = $604.80 in 30 days.
+- **Daily** costs 30 × $0.84 = $25.20. The daily batch has 24 times as many new IDs. At the assumed rate each extra minute per daily update adds $2.10 over the month.
+
+Compare the two schedules using actual pipeline DBUs, elapsed extraction and application time, and the last visible source commit. The two-hour continuous example below uses a different schedule and includes controller jobs.
+
 ### Apply the Lakeflow allowance once
 
-[Managed connectors](https://www.databricks.com/product/pricing/lakeflow-connect) receive 100 free DBUs per workspace each day. The hourly query scenario uses 6 DBUs per full day. The daily scenario uses 0.50. If the allowance remains available, **eligible ingestion compute can cost $0** in either case. Other connectors in the workspace share the allowance. Inspect the free and paid usage lines for each day, including [pipeline maintenance](https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/monitor-costs). Keep JDBC jobs, controller jobs and destination SQL outside this allowance.
+[Managed connectors](https://www.databricks.com/product/pricing/lakeflow-connect) receive 100 free DBUs per workspace each day. The hourly query scenario uses 6 DBUs per full day. The daily query uses 0.50. Scheduled CDC uses 57.6 DBUs per day for hourly delivery or 2.4 for daily delivery. If the allowance remains available, **eligible ingestion compute can cost $0** for each scenario. Other connectors in the workspace share the allowance. Inspect the free and paid usage lines for each day, including [pipeline maintenance](https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/monitor-costs). Keep JDBC jobs, controller jobs and destination SQL outside this allowance.
 
 ## How often does the SQL warehouse start?
 

@@ -1,6 +1,8 @@
 method,sync,service_72h,compute_72h,total_72h,per_1m_72h,service_30d,compute_30d,total_30d,commit_service_30d,commit_total_30d,commit_service_12x,commit_total_12x
 Lakeflow query,Hourly,0.00,6.30,6.30,8.75,0.00,63.00,63.00,,,,
 Lakeflow query,Daily,0.00,0.53,0.53,0.73,0.00,5.25,5.25,,,,
+Lakeflow CDC,Hourly,0.00,60.48,60.48,84.00,0.00,604.80,604.80,,,,
+Lakeflow CDC,Daily,0.00,2.52,2.52,3.50,0.00,25.20,25.20,,,,
 JDBC serverless,Hourly,0.00,25.20,25.20,35.00,0.00,252.00,252.00,,,,
 JDBC serverless,Daily,0.00,1.58,1.58,2.19,0.00,15.75,15.75,,,,
 JDBC classic,Hourly,3.78,3.02,6.80,9.45,37.80,30.24,68.04,,,,

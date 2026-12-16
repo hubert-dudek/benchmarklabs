@@ -13,10 +13,11 @@ def cells(rows):
 class CostModelTest(unittest.TestCase):
     def test_article_rows(self):
         rows = cells(model.scenarios())
-        self.assertEqual(len(rows), 14)
+        self.assertEqual(len(rows), 16)
         # 72 hours, per million, 30 days. Each pair is hourly then daily.
         expected = {
             "Lakeflow query": ("6.30 8.75 63.00", "0.53 0.73 5.25"),
+            "Lakeflow CDC": ("60.48 84.00 604.80", "2.52 3.50 25.20"),
             "JDBC serverless": ("25.20 35.00 252.00", "1.58 2.19 15.75"),
             "JDBC classic": ("6.80 9.45 68.04", "0.41 0.56 4.05"),
             "Snowflake Openflow": ("36.48 50.67 364.80", "32.08 44.56 320.80"),
@@ -30,6 +31,14 @@ class CostModelTest(unittest.TestCase):
                     r = rows[method, sync]
                     self.assertEqual([r["total_72h"], r["per_1m_72h"], r["total_30d"]],
                                      values.split())
+
+    def test_scheduled_cdc(self):
+        for idle in (1, 5):
+            short = model.costs(72, idle)
+            for cadence, dbus in [("Hourly", "57.6"), ("Daily", "2.4")]:
+                fee, compute = short["Lakeflow CDC", cadence]
+                self.assertEqual(fee, 0)
+                self.assertEqual(compute / model.DBU / 3, D(dbus))
 
     def test_five_minute_idle(self):
         rows = cells(model.scenarios(5))

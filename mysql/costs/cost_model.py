@@ -16,6 +16,10 @@ HOURS, MONTH_HOURS, IDS_PER_HOUR = 72, 720, 10_000
 RUNS = (("Hourly", 1), ("Daily", 24))
 DBU = D("0.35")
 QUERY_DBU = (D("0.25"), D("0.50"))
+# Scheduled MySQL CDC, separate from the two-hour continuous example.
+# Extraction has a 10-minute minimum. Apply time and DBUs/h are assumptions.
+CDC_DBU_H = D("12")
+CDC_EXTRACT_MIN, CDC_APPLY_MIN = 10, 2
 SERVERLESS_DBU = (D("1"), D("1.5"))
 NODES, DBU_PER_NODE_H, JOB_DBU, VM_H = 3, D("0.50"), D("0.30"), D("0.12")
 CLASSIC_MIN = (7, 10)
@@ -80,6 +84,8 @@ def costs(hours, idle_minutes=SQL_IDLE_MINUTES):
         xs = warehouse("Gen1", XS_MIN[i], runs)
         sql = SQL_H * (SQL_WORK_SECONDS[i] + 60 * idle_minutes) * runs / 3600
         rows["Lakeflow query", cadence] = D(0), DBU * QUERY_DBU[i] * runs
+        cdc_dbu = CDC_DBU_H * (CDC_EXTRACT_MIN + CDC_APPLY_MIN) * runs / 60
+        rows["Lakeflow CDC", cadence] = D(0), DBU * cdc_dbu
         rows["JDBC serverless", cadence] = D(0), DBU * SERVERLESS_DBU[i] * runs
         rows["JDBC classic", cadence] = node_hours * DBU_PER_NODE_H * JOB_DBU, node_hours * VM_H
         rows["Snowflake Openflow", cadence] = POOL_NODES * POOL_CREDITS_H * CREDIT * hours, xs
