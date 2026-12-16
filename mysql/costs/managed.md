@@ -56,6 +56,8 @@ Openflow keeps both nodes and the merge warehouse active throughout the window. 
 
 ## What we measured
 
+[16 December checkpoint](managed-2026-12-16.md) · 19 consecutive Fivetran loads, source activity and separate metadata syncs. The hourly connector reported 190,000 loaded rows and a 33-second median sync.
+
 The first 10,000 orders reached both Databricks targets. Fivetran reported a 36-second sync, with about 222 seconds from source commit to completion. Lakeflow query ran for 72.547 seconds and finished 240.312 seconds after commit. There is no measured Openflow or integrated CDC result here.
 
 At 20:43 CET, Databricks had posted **3.735581 DBUs × $0.70 = $2.614907** for three Fivetran destination warehouses during setup and **4.536135 free DBUs** for Lakeflow query. The [wider lab check](databricks-2026-12-15.md) includes additional experiments. Its last matching billing interval ended before the first batch. Four later SQL sessions imply about $1.13 from elapsed time. Replace that estimate when metering arrives to avoid counting the same sessions twice.
