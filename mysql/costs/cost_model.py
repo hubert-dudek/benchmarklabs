@@ -1,8 +1,8 @@
 """MySQL benchmark simulations, in USD before credits. No network or cloud jobs.
 
-Run python cost_model.py for the article, --curves to reconcile Fivetran fees,
-or --snowpark to vary billed time. All output is CSV. Each scenario stands alone.
-Default SQL idle is one minute via the API. Use --idle-minutes 5 for the prior case.
+Run python cost_model.py for managed connectors, --curves to reconcile Fivetran fees,
+or --openflow-warehouse to vary billed merge time. All output is CSV.
+Default SQL idle is one minute via the API. Use --idle-minutes 5 for the pilot setting.
 A normalized month is 30 days. Annual figures assume twelve equal volumes.
 Amounts are rounded for display only. Python 3.9+ with no external packages.
 """
@@ -20,9 +20,6 @@ QUERY_DBU = (D("0.25"), D("0.50"))
 # Extraction has a 10-minute minimum. Apply time and DBUs/h are assumptions.
 CDC_DBU_H = D("12")
 CDC_EXTRACT_MIN, CDC_APPLY_MIN = 10, 2
-SERVERLESS_DBU = (D("1"), D("1.5"))
-NODES, DBU_PER_NODE_H, JOB_DBU, VM_H = 3, D("0.50"), D("0.30"), D("0.12")
-CLASSIC_MIN = (7, 10)
 CREDIT = D("2")
 XS_CREDITS_H = {"Gen1": D("1"), "Gen2": D("1.25")}  # Azure East US
 POOL_NODES, POOL_CREDITS_H = 2, D("0.11")
@@ -48,7 +45,6 @@ BANDS = {
                    (4_000_000, "1346.67", "77.33")],
 }
 
-
 def table_fee(plan, mar):
     """Use printed coefficients independently of the estimator quotes."""
     if not 0 <= mar < 16_000_000:
@@ -57,7 +53,6 @@ def table_fee(plan, mar):
         return D(0)
     threshold, base, rate = max(tier for tier in BANDS[plan] if tier[0] <= mar)
     return D(base) + D(rate) * (mar - threshold) / 1_000_000
-
 
 def commitment(plan, monthly_fee):
     """Annual service spend in the first discount band, or None outside it.
@@ -70,30 +65,23 @@ def commitment(plan, monthly_fee):
         return net
     return None
 
-
 def warehouse(generation, minutes, runs):
     return CREDIT * XS_CREDITS_H[generation] * minutes * runs / 60
-
 
 def costs(hours, idle_minutes=SQL_IDLE_MINUTES):
     """Map (method, cadence) to (service, compute) for the selected period."""
     rows = {}
     for i, (cadence, interval) in enumerate(RUNS):
         runs = hours // interval
-        node_hours = D(NODES * CLASSIC_MIN[i] * runs) / 60
         xs = warehouse("Gen1", XS_MIN[i], runs)
         sql = SQL_H * (SQL_WORK_SECONDS[i] + 60 * idle_minutes) * runs / 3600
         rows["Lakeflow query", cadence] = D(0), DBU * QUERY_DBU[i] * runs
         cdc_dbu = CDC_DBU_H * (CDC_EXTRACT_MIN + CDC_APPLY_MIN) * runs / 60
         rows["Lakeflow CDC", cadence] = D(0), DBU * cdc_dbu
-        rows["JDBC serverless", cadence] = D(0), DBU * SERVERLESS_DBU[i] * runs
-        rows["JDBC classic", cadence] = node_hours * DBU_PER_NODE_H * JOB_DBU, node_hours * VM_H
         rows["Snowflake Openflow", cadence] = POOL_NODES * POOL_CREDITS_H * CREDIT * hours, xs
-        rows["Snowpark JDBC", cadence] = D(0), xs
         for plan, fees in QUOTES.items():
             rows["Fivetran " + plan, cadence] = fees[hours * IDS_PER_HOUR], sql
     return rows
-
 
 def scenarios(idle_minutes=SQL_IDLE_MINUTES):
     yield ("method", "sync", "service_72h", "compute_72h", "total_72h", "per_1m_72h",
@@ -112,7 +100,6 @@ def scenarios(idle_minutes=SQL_IDLE_MINUTES):
             yield (method, cadence, fee, compute, fee + compute, (fee + compute) / millions,
                    service, sql, service + sql, *extra)
 
-
 def curves():
     yield ("plan", "mar", "table_fee", "quoted_fee", "quote_minus_table",
            "quoted_fee_if_already_committed_5pct", "standalone_12x_commit_service")
@@ -126,8 +113,8 @@ def curves():
             else:
                 yield (plan, mar, table, "", "", "", "")
 
-
-def snowpark():
+def openflow_warehouse():
+    """Openflow merge warehouse only. Pool costs are included in scenarios()."""
     yield ("azure_xs", "billed_min_per_run", "usd_per_run", "hourly_72h",
            "daily_72h", "hourly_30d", "daily_30d")
     runs = HOURS, HOURS // 24, MONTH_HOURS, MONTH_HOURS // 24
@@ -137,22 +124,22 @@ def snowpark():
             totals = (warehouse(generation, minutes, n) for n in runs)
             yield (generation, minutes, str(single), *totals)
 
-
 def formatted(rows):
     for row in rows:
         yield [format(v.quantize(D("0.01"), ROUND_HALF_UP), "f") if isinstance(v, D) else str(v)
                for v in row]
 
-
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--curves", action="store_true", help="compare Fivetran quotes to v11")
-    mode.add_argument("--snowpark", action="store_true", help="vary warehouse time and generation")
+    mode.add_argument("--openflow-warehouse", action="store_true",
+                      help="vary Openflow merge warehouse time and generation, excluding pools")
     parser.add_argument("--idle-minutes", type=int, default=SQL_IDLE_MINUTES,
                         help="assumed idle minutes per Fivetran SQL wake (default 1)")
     args = parser.parse_args()
     if not 1 <= args.idle_minutes <= 58:
         parser.error("use 1 to 58 idle minutes so hourly warehouse sessions remain separate")
-    output = curves() if args.curves else snowpark() if args.snowpark else scenarios(args.idle_minutes)
+    output = (curves() if args.curves else openflow_warehouse() if args.openflow_warehouse
+              else scenarios(args.idle_minutes))
     csv.writer(sys.stdout, lineterminator="\n").writerows(formatted(output))

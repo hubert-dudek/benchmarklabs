@@ -4,24 +4,19 @@ from decimal import Decimal as D
 
 import cost_model as model
 
-
 def cells(rows):
     header, *data = model.formatted(rows)
     return {(r[0], r[1]): dict(zip(header, r)) for r in data}
 
-
 class CostModelTest(unittest.TestCase):
-    def test_article_rows(self):
+    def test_managed_rows(self):
         rows = cells(model.scenarios())
-        self.assertEqual(len(rows), 16)
+        self.assertEqual(len(rows), 10)
         # 72 hours, per million, 30 days. Each pair is hourly then daily.
         expected = {
             "Lakeflow query": ("6.30 8.75 63.00", "0.53 0.73 5.25"),
             "Lakeflow CDC": ("60.48 84.00 604.80", "2.52 3.50 25.20"),
-            "JDBC serverless": ("25.20 35.00 252.00", "1.58 2.19 15.75"),
-            "JDBC classic": ("6.80 9.45 68.04", "0.41 0.56 4.05"),
             "Snowflake Openflow": ("36.48 50.67 364.80", "32.08 44.56 320.80"),
-            "Snowpark JDBC": ("4.80 6.67 48.00", "0.40 0.56 4.00"),
             "Fivetran Standard": ("366.77 509.40 1249.35", "361.81 502.51 1199.79"),
             "Fivetran Enterprise": ("486.77 676.06 1647.89", "481.81 669.18 1598.33"),
         }
@@ -60,7 +55,7 @@ class CostModelTest(unittest.TestCase):
                 self.assertEqual(D(r["commit_total_12x"]), D(service) + 12 * D(r["compute_30d"]))
             self.assertIsNone(model.commitment(name, model.QUOTES[name][720_000]))
             self.assertIsNone(model.commitment(name, D("6000")))  # higher discount band
-        self.assertEqual(rows["Snowpark JDBC", "Daily"]["commit_total_30d"], "")
+        self.assertEqual(rows["Snowflake Openflow", "Daily"]["commit_total_30d"], "")
 
     def test_printed_curve_and_estimator(self):
         self.assertEqual(model.table_fee("Standard", 0), 0)
@@ -76,13 +71,18 @@ class CostModelTest(unittest.TestCase):
         self.assertEqual(rows["Standard", "7200000"]["quote_minus_table"], "-0.01")
         self.assertEqual(rows["Enterprise", "7200000"]["quote_minus_table"], "0.00")
 
-    def test_snowpark_billed_minutes(self):
-        rows = cells(model.snowpark())
+    def test_openflow_warehouse_billed_minutes(self):
+        rows = cells(model.openflow_warehouse())
         for minute in (4, 10, 15, 30, 60):
             self.assertEqual(D(rows["Gen1", str(minute)]["daily_30d"]), minute)
             self.assertEqual(D(rows["Gen2", str(minute)]["hourly_30d"]), 30 * minute)
         self.assertEqual(rows["Gen1", "2"]["hourly_30d"], "48.00")
-
+        scenarios = cells(model.scenarios())
+        for cadence, minutes in [("Hourly", "2"), ("Daily", "4")]:
+            with self.subTest(cadence=cadence):
+                case = scenarios["Snowflake Openflow", cadence]
+                self.assertEqual(rows["Gen1", minutes][cadence.lower() + "_30d"], case["compute_30d"])
+                self.assertEqual(case["service_30d"], "316.80")
 
 if __name__ == "__main__":
     unittest.main()
