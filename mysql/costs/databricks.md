@@ -2,6 +2,8 @@
 
 **15 December 2026 · USD simulations** · [Price screenshots](README.md) · [Cost model](cost_model.py) · [Pilot setup](../README.md)
 
+[16 December Azure classic check](azure-classic-2026-12-16.md) · Scheduled run outcomes and partial Azure charges in EUR. [Managed pilot checkpoint](managed-2026-12-16.md) · Hourly sync times and source metrics.
+
 [15 December billing check](databricks-2026-12-15.md) · Posted usage, Azure run outcomes and a comparison with warehouse events. The timed loads were still awaiting billing at the check.
 
 A Fivetran sync that takes 36 seconds can keep a Databricks SQL warehouse running for more than five minutes. For 720 separate hourly syncs, reducing the assumed idle timeout from five minutes to one cuts modeled SQL spend by **$134.40 per month**. Fivetran charges separately for the data it moves.
